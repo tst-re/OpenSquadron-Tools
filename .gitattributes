@@ -1,0 +1,4 @@
+# Windows/MSVC project: files are stored with LF and checked out with CRLF.
+* text=auto eol=crlf
+
+*.png binary

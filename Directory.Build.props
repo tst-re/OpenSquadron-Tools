@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Settings shared by every project of the solution.
+
+    The tools call the engine through scoundrel_api.dll, built by the OpenSquadron repository.
+    OpenSquadronRoot points at an OpenSquadron checkout; by default it is the sibling folder
+    ../OpenSquadron. Override it in Directory.Build.user.props (not tracked) or on the command line:
+      dotnet build -p:OpenSquadronRoot=D:\src\OpenSquadron\
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.user.props"
+          Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.user.props')" />
+  <PropertyGroup>
+    <OpenSquadronRoot Condition="'$(OpenSquadronRoot)'==''">$(MSBuildThisFileDirectory)..\OpenSquadron\</OpenSquadronRoot>
+    <ScoundrelApiDir>$(OpenSquadronRoot)src\bin\$(Configuration)\</ScoundrelApiDir>
+  </PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The engine is Win32 (x86) only, so every process that loads scoundrel_api.dll must be x86. -->
+    <PlatformTarget>x86</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
