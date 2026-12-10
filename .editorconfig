@@ -46,7 +46,8 @@ dotnet_style_qualification_for_method = false:warning
 dotnet_style_predefined_type_for_locals_parameters_members = true:warning
 dotnet_style_require_accessibility_modifiers = always:warning
 
-# Naming: PascalCase types and members, IPascalCase interfaces, _camelCase private fields
+# Naming: PascalCase types and members, IPascalCase interfaces, camelCase private fields (no prefix),
+# PascalCase constants and static readonly fields
 # Rules are listed from the most specific to the most general.
 dotnet_naming_symbols.constants.applicable_kinds = field
 dotnet_naming_symbols.constants.required_modifiers = const
@@ -61,13 +62,18 @@ dotnet_naming_rule.interfaces_i_prefix.symbols = interfaces
 dotnet_naming_rule.interfaces_i_prefix.style = i_prefix
 dotnet_naming_rule.interfaces_i_prefix.severity = warning
 
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+dotnet_naming_rule.static_readonly_fields_pascal.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_fields_pascal.style = pascal_case
+dotnet_naming_rule.static_readonly_fields_pascal.severity = warning
+
 dotnet_naming_symbols.private_fields.applicable_kinds = field
 dotnet_naming_symbols.private_fields.applicable_accessibilities = private
-dotnet_naming_style.underscore_camel.required_prefix = _
-dotnet_naming_style.underscore_camel.capitalization = camel_case
-dotnet_naming_rule.private_fields_underscore.symbols = private_fields
-dotnet_naming_rule.private_fields_underscore.style = underscore_camel
-dotnet_naming_rule.private_fields_underscore.severity = warning
+dotnet_naming_style.camel_case.capitalization = camel_case
+dotnet_naming_rule.private_fields_camel.symbols = private_fields
+dotnet_naming_rule.private_fields_camel.style = camel_case
+dotnet_naming_rule.private_fields_camel.severity = warning
 
 dotnet_naming_symbols.types_and_members.applicable_kinds = class, struct, interface, enum, delegate, method, property, event
 dotnet_naming_style.pascal_case.capitalization = pascal_case

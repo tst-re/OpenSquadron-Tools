@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>osq</AssemblyName>
+    <RootNamespace>OpenSquadron.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSquadron.Core\OpenSquadron.Core.csproj" />
+  </ItemGroup>
+
+</Project>

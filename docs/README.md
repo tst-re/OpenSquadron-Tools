@@ -1,0 +1,26 @@
+# OpenSquadron Tools documentation
+
+This is the index of the OpenSquadron Tools documentation. Data formats, terms and the engine are documented in
+[OpenSquadron](https://github.com/tst-re/OpenSquadron/blob/main/docs/README.md).
+
+Status: **complete** = covers the whole topic; **started** = useful, sections still missing; **stub** = headings
+only; **planned** = not written yet.
+
+## Architecture
+
+| Document | Covers | Status |
+|----------|--------|--------|
+| Architecture | Projects, layers, how the engine is loaded | planned |
+
+## Tools
+
+| Document | Covers | Status |
+|----------|--------|--------|
+| [dat](tools/dat.md) | List, unpack and pack `DATA.HDR` and `DATA.DAT` | complete |
+
+## Reference
+
+| Document | Covers | Status |
+|----------|--------|--------|
+| [Changelog](../CHANGELOG.md) | Changes per release | started |
+| [Glossary](https://github.com/tst-re/OpenSquadron/blob/main/docs/glossary.md) | Terms and module prefixes | started |
