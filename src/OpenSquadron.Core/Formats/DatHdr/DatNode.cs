@@ -16,7 +16,7 @@ public sealed class DatNode
     /// <summary>
     /// Gets or sets the flag bits as stored.
     /// </summary>
-    public DatEntryFlags Flags { get; set; }
+    public DatEntryAttributes Flags { get; set; }
 
     /// <summary>
     /// Gets or sets the reserved byte at offset 0x0D (<c>reserved_D</c>).
@@ -29,7 +29,7 @@ public sealed class DatNode
     public int UncompressedSize { get; set; } = -1;
 
     /// <summary>
-    /// Gets or sets the stored <c>data_size</c> of a file with <see cref="DatEntryFlags.UseUncompressedSize"/>,
+    /// Gets or sets the stored <c>data_size</c> of a file with <see cref="DatEntryAttributes.UseUncompressedSize"/>,
     /// where the data length comes from <see cref="UncompressedSize"/>. Null for other entries.
     /// </summary>
     public int? DataSizeField { get; set; }
@@ -57,7 +57,7 @@ public sealed class DatNode
     /// <summary>
     /// Gets a value indicating whether the entry is a directory.
     /// </summary>
-    public bool IsDirectory => (Flags & DatEntryFlags.Directory) != 0;
+    public bool IsDirectory => (Flags & DatEntryAttributes.Directory) != 0;
 
     /// <summary>
     /// Gets the number of entries in this subtree, this entry included.

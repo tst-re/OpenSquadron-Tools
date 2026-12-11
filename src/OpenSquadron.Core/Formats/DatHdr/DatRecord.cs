@@ -7,7 +7,7 @@ namespace OpenSquadron.Core.Formats.DatHdr;
 /// </summary>
 internal readonly record struct DatRecord(int Offset, int Size, int Uncompressed, byte Flags, byte ReservedD, ushort Subtree, string Name)
 {
-    public bool IsDirectory => (Flags & (byte)DatEntryFlags.Directory) != 0;
+    public bool IsDirectory => (Flags & (byte)DatEntryAttributes.Directory) != 0;
 
     public static DatRecord Parse(ReadOnlySpan<byte> bytes, string packageName) => new(
         BinaryPrimitives.ReadInt32LittleEndian(bytes),

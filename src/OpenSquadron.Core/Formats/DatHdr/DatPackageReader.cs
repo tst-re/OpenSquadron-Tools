@@ -19,7 +19,7 @@ internal ref struct DatPackageReader(string packageName, ReadOnlySpan<byte> body
             var node = new DatNode
             {
                 Name = record.Name,
-                Flags = (DatEntryFlags)record.Flags,
+                Flags = (DatEntryAttributes)record.Flags,
                 ReservedD = record.ReservedD,
                 UncompressedSize = record.Uncompressed,
             };
@@ -47,7 +47,7 @@ internal ref struct DatPackageReader(string packageName, ReadOnlySpan<byte> body
             }
             else
             {
-                bool useUncompressed = (record.Flags & (byte)DatEntryFlags.UseUncompressedSize) != 0;
+                bool useUncompressed = (record.Flags & (byte)DatEntryAttributes.UseUncompressedSize) != 0;
                 int length = useUncompressed ? record.Uncompressed : record.Size;
                 if (useUncompressed)
                 {

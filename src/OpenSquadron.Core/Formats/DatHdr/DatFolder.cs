@@ -62,7 +62,7 @@ public static class DatFolder
     /// <remarks>
     /// With a manifest, the manifest decides which entries exist and in which order; a file listed there must exist.
     /// Without one, packages and entries are taken in ordinal name order, files get flag
-    /// <see cref="DatEntryFlags.Unknown02"/> as in the original data.
+    /// <see cref="DatEntryAttributes.Unknown02"/> as in the original data.
     /// </remarks>
     public static List<DatPackage> Pack(string folder)
     {
@@ -132,7 +132,7 @@ public static class DatFolder
             var node = new DatNode
             {
                 Name = entry.Name,
-                Flags = (DatEntryFlags)entry.Flags,
+                Flags = (DatEntryAttributes)entry.Flags,
                 ReservedD = entry.ReservedD ?? 0,
                 UncompressedSize = entry.UncompressedSize ?? -1,
                 DataSizeField = entry.DataSizeField,
@@ -171,7 +171,7 @@ public static class DatFolder
         {
             if (Directory.Exists(path))
             {
-                var node = new DatNode { Name = Path.GetFileName(path), Flags = DatEntryFlags.Directory };
+                var node = new DatNode { Name = Path.GetFileName(path), Flags = DatEntryAttributes.Directory };
                 node.Children.AddRange(ScanLevel(path));
                 yield return node;
             }
@@ -180,7 +180,7 @@ public static class DatFolder
                 yield return new DatNode
                 {
                     Name = Path.GetFileName(path),
-                    Flags = DatEntryFlags.Unknown02,
+                    Flags = DatEntryAttributes.Unknown02,
                     Data = File.ReadAllBytes(path),
                 };
             }

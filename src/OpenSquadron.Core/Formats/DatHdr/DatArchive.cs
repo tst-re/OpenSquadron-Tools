@@ -203,7 +203,7 @@ public static class DatArchive
             {
                 byte[] data = node.Data ?? [];
                 body.Write(data);
-                if ((node.Flags & DatEntryFlags.UseUncompressedSize) != 0)
+                if ((node.Flags & DatEntryAttributes.UseUncompressedSize) != 0)
                 {
                     uncompressed = data.Length;
                     size = node.DataSizeField ?? data.Length;

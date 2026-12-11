@@ -1,0 +1,10 @@
+# Code-style settings for the test projects, on top of the root .editorconfig.
+
+[*.cs]
+# Test names are sentences with underscores (Truncated_data_file_is_rejected), so they read as the
+# behaviour they check in the test output.
+dotnet_diagnostic.CA1707.severity = none
+
+# Test classes and methods are public only because xUnit requires it; they are not API and need no
+# XML doc comments. The documentation file stays on, so IDE0005 is still checked in the build.
+dotnet_diagnostic.CS1591.severity = none
