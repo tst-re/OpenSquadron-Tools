@@ -1,12 +1,12 @@
 namespace OpenSquadron.Core.Formats.DatHdr;
 
 /// <summary>
-/// Flag bits of a directory entry. Engine: <c>enum gsys_resource_entry_flags</c> in
-/// <c>src/libs/engine/platform/gsys/include/gsys/resource.h</c>.
+/// Attribute bits of a directory entry, stored in its <c>flags</c> field. Engine:
+/// <c>enum gsys_resource_entry_flags</c> in <c>src/libs/engine/platform/gsys/include/gsys/resource.h</c>.
 /// </summary>
 /// <seealso href="https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/dat-hdr.md#entry-flags">DAT/HDR format: entry flags</seealso>
 [Flags]
-public enum DatEntryFlags : byte
+public enum DatEntryAttributes : byte
 {
     /// <summary>
     /// No flag set.

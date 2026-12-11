@@ -7,10 +7,11 @@ public class DatArchiveTests
 {
     private static List<DatPackage> MakePackages()
     {
-        var dir = new DatNode { Name = "dir", Flags = DatEntryFlags.Directory };
-        dir.Children.Add(new DatNode { Name = "inner.bin", Flags = DatEntryFlags.Unknown02, Data = [1, 2, 3, 4, 5] });
+        var dir = new DatNode { Name = "dir", Flags = DatEntryAttributes.Directory };
+        dir.Children.Add(
+            new DatNode { Name = "inner.bin", Flags = DatEntryAttributes.Unknown02, Data = [1, 2, 3, 4, 5] });
         var first = new DatPackage { Name = "pkg" };
-        first.Entries.Add(new DatNode { Name = "readme", Flags = DatEntryFlags.Unknown02, Data = [9, 8, 7] });
+        first.Entries.Add(new DatNode { Name = "readme", Flags = DatEntryAttributes.Unknown02, Data = [9, 8, 7] });
         first.Entries.Add(dir);
         var second = new DatPackage { Name = "pkg2" };
         second.Entries.Add(new DatNode { Name = "only", Data = new byte[40] });
