@@ -26,5 +26,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- XML doc comments are required on public API: a missing one (CS1591) fails the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The tools print English only: no translated package messages (System.CommandLine) in the output. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 </Project>

@@ -11,4 +11,4 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 ### Added
 
 - `osq dat list`, `osq dat unpack` and `osq dat pack` for the resource archive `DATA.HDR` / `DATA.DAT`; an
-  unpacked archive with its manifest packs back to the same bytes.
+  unpacked archive with its manifest packs back to the same bytes. `--help` prints the usage of each command.

@@ -20,11 +20,23 @@ Game data is not included. The tools work on files from your own copy of the gam
 
 ```powershell
 dotnet build OpenSquadron.Tools.sln -c Release
-dotnet test OpenSquadron.Tools.sln -c Release
+dotnet test --solution OpenSquadron.Tools.sln -c Release
 ```
 
 The tests are x86 processes, so the x86 .NET 10 runtime must be installed. The current tools and tests do not
 load `scoundrel_api.dll`, so they build and run without an OpenSquadron checkout.
+
+## Tests
+
+The tests use xUnit v3 on Microsoft.Testing.Platform (`global.json`). Unit tests use synthetic data built in the
+test. Data-level tests (trait `Category=Data`) read the files of your own copy of the game: set `OsqGameExe` to
+the path of the game executable; the game folder is its folder. Without it they are skipped. They only read the
+game files and write to a temporary folder. To run only them:
+
+```powershell
+$env:OsqGameExe = 'C:\Games\Rogue Squadron\Rogue Squadron.EXE'
+dotnet test --solution OpenSquadron.Tools.sln -c Release --filter-trait "Category=Data"
+```
 
 ## Continuous integration
 
@@ -39,7 +51,7 @@ build.
 | Folder  | Contents |
 |---------|----------|
 | `src`   | Tool projects (`OpenSquadron.Core`, `OpenSquadron.Cli`, ...) |
-| `tests` | Unit tests |
+| `tests` | Unit and data-level tests |
 | `docs`  | Technical documentation |
 
 ## License

@@ -21,7 +21,8 @@ osq dat pack   <in-folder> <data-folder>
 | `unpack` | Writes one folder per package to `<out-folder>`, which must be empty or missing, and the manifest `dat-hdr.json` next to them. |
 | `pack` | Reads `<in-folder>` and writes `DATA.HDR` and `DATA.DAT` to `<data-folder>`, replacing files already there. |
 
-The exit code is 0 on success, 1 on an error (message on standard error) and 2 for wrong arguments.
+The exit code is 0 on success, 1 on an error (message on standard error) and 2 for wrong arguments (the errors
+and the usage on standard error). `--help` (or `-h`) after any command prints its usage.
 
 Change a texture in an unpacked copy and pack it back:
 
