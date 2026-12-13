@@ -94,11 +94,52 @@ public sealed class BundleCommandTests : IDisposable
         Assert.Equal("error: BUNDLE.003: not a bundle (no BUND id at the start).", error.TrimEnd());
     }
 
+    [Fact]
+    public void Pack_after_unpack_gives_the_same_file()
+    {
+        string folder = Path.Combine(_root, "out");
+        string packed = Path.Combine(_root, "packed", "BUNDLE.000");
+        Assert.Equal(Program.ExitSuccess, Run("bundle", "unpack", _bundle, folder).Code);
+
+        (int code, string output, string error) = Run("bundle", "pack", folder, packed);
+
+        Assert.Equal(Program.ExitSuccess, code);
+        Assert.StartsWith($"Packed 2 files to {packed} (", output, StringComparison.Ordinal);
+        Assert.Empty(error);
+        Assert.Equal(File.ReadAllBytes(_bundle), File.ReadAllBytes(packed));
+    }
+
+    [Fact]
+    public void Pack_of_a_missing_folder_is_an_error()
+    {
+        (int code, _, string error) = Run("bundle", "pack", Path.Combine(_root, "missing"), Path.Combine(_root, "x"));
+
+        Assert.Equal(Program.ExitError, code);
+        Assert.StartsWith("error: ", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pack_of_a_lower_case_name_is_an_error()
+    {
+        string folder = Path.Combine(_root, "out");
+        Assert.Equal(Program.ExitSuccess, Run("bundle", "unpack", _bundle, folder).Code);
+        string manifest = Path.Combine(folder, "bundle.json");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace(@"\\B", @"\\b", StringComparison.Ordinal));
+        File.Move(Path.Combine(folder, "B"), Path.Combine(folder, "b.tmp"));
+        File.Move(Path.Combine(folder, "b.tmp"), Path.Combine(folder, "b"));
+
+        (int code, _, string error) = Run("bundle", "pack", folder, Path.Combine(_root, "x"));
+
+        Assert.Equal(Program.ExitError, code);
+        Assert.Contains("lower-case", error, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("bundle")]
     [InlineData("bundle", "list")]
     [InlineData("bundle", "unpack", "a")]
-    [InlineData("bundle", "pack", "a", "b")]
+    [InlineData("bundle", "pack", "a")]
+    [InlineData("bundle", "pack", "a", "b", "c")]
     public void Wrong_arguments_print_the_usage(params string[] args)
     {
         (int code, _, string error) = Run(args);

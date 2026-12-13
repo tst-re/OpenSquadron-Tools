@@ -4,7 +4,7 @@ using OpenSquadron.Core.Formats.Bundle;
 namespace OpenSquadron.Cli;
 
 /// <summary>
-/// <c>osq bundle</c>: list and unpack <c>BUNDLE.nnn</c> files.
+/// <c>osq bundle</c>: list, unpack and pack <c>BUNDLE.nnn</c> files.
 /// </summary>
 internal static class BundleCommand
 {
@@ -29,10 +29,20 @@ internal static class BundleCommand
         unpack.SetAction(result =>
             Unpack(result.GetRequiredValue(unpackFile), result.GetRequiredValue(unpackOutput), output));
 
-        return new Command("bundle", "List and unpack the file archives BUNDLE.000 to BUNDLE.049.")
+        var packInput = new Argument<string>("in-folder")
+        {
+            Description = "Unpacked folder, with or without bundle.json.",
+        };
+        var packFile = new Argument<string>("bundle-file") { Description = "The BUNDLE.nnn file to write." };
+        var pack = new Command("pack", "Pack <in-folder> into a bundle file.") { packInput, packFile };
+        pack.SetAction(result =>
+            Pack(result.GetRequiredValue(packInput), result.GetRequiredValue(packFile), output));
+
+        return new Command("bundle", "List, unpack and pack the file archives BUNDLE.000 to BUNDLE.049.")
         {
             list,
             unpack,
+            pack,
         };
     }
 
@@ -63,6 +73,26 @@ internal static class BundleCommand
             ? $"Unpacked {bundle.Entries.Count} files to {outFolder}."
             : $"Wrote the manifest of {bundle.Entries.Count} entries to {outFolder}; " +
               "a directory-only bundle has no data.");
+        return Program.ExitSuccess;
+    }
+
+    private static int Pack(string input, string file, TextWriter output)
+    {
+        if (!Directory.Exists(input))
+        {
+            throw new DirectoryNotFoundException($"Input folder '{input}' does not exist.");
+        }
+
+        BundleArchive bundle = BundleFolder.Pack(input);
+        byte[] bytes = bundle.Write();
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(file));
+        if (folder is not null)
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        File.WriteAllBytes(file, bytes);
+        output.WriteLine($"Packed {bundle.Entries.Count} files to {file} ({bytes.Length} bytes).");
         return Program.ExitSuccess;
     }
 }
