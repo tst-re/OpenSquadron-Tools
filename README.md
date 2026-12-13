@@ -31,7 +31,8 @@ load `scoundrel_api.dll`, so they build and run without an OpenSquadron checkout
 GitHub Actions (`.github/workflows/build.yml`) runs on every pull request to `main` and on every push to `main`,
 in Debug and Release on a Windows runner with the x86 .NET 10 SDK: `dotnet build` and `dotnet test` of the whole
 solution. The test results (TRX) are kept as a run artifact. CI uses no game files and no `scoundrel_api.dll`,
-and it publishes no builds.
+and it publishes no builds. A change to documentation only (`docs/`, Markdown files, `LICENSE`) starts no
+build.
 
 ## Layout
 
