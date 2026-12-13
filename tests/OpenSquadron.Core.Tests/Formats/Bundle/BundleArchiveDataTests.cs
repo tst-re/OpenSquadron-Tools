@@ -11,7 +11,7 @@ namespace OpenSquadron.Core.Tests.Formats.Bundle;
 public class BundleArchiveDataTests
 {
     [Fact]
-    public void Every_bundle_reads_and_unpacks_to_its_data()
+    public void Every_bundle_unpacks_to_its_data_and_packs_back_to_the_same_bytes()
     {
         string[] files =
         [
@@ -49,6 +49,9 @@ public class BundleArchiveDataTests
                 }
             }
 
+            Assert.True(
+                BundleFolder.Pack(temp.Path).Write().AsSpan().SequenceEqual(bytes),
+                $"{file}: unpack and pack do not give the same bytes.");
             bundles++;
         }
 

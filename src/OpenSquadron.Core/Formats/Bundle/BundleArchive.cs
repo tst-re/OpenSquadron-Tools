@@ -57,6 +57,9 @@ public sealed class BundleArchive
     /// </summary>
     public ushort[] HashTable { get; set; } = [];
 
+    /// <summary>Gets the length of the <c>BNDT</c> payload as read; 0 for a bundle not read from a file.</summary>
+    public long DataChunkLength { get; private set; }
+
     /// <summary>Gets the entries in directory order.</summary>
     public List<BundleEntry> Entries { get; } = [];
 
@@ -115,6 +118,86 @@ public sealed class BundleArchive
     }
 
     /// <summary>
+    /// Writes the bundle file.
+    /// </summary>
+    /// <returns>The whole file.</returns>
+    /// <remarks>
+    /// <para>
+    /// A data bundle gets its file data in <c>BNDT</c> without gaps, in the order of the entries'
+    /// <see cref="BundleEntry.DataOffset"/> (directory order for equal offsets); each entry's
+    /// <see cref="BundleEntry.DataOffset"/> and <see cref="BundleEntry.DataLength"/> are set to the written layout.
+    /// A directory-only bundle is written with the offsets and lengths as they are.
+    /// </para>
+    /// <para>
+    /// The hash table is <see cref="HashTable"/> when it is not empty, otherwise <see cref="BuildHashTable"/>. A bundle
+    /// read by <see cref="Read"/> from a file with its data in offset order and without gaps is written back to the
+    /// same bytes.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidDataException">
+    /// The game could not read the result: a slot count that is not a power of two up to <see cref="MaxSlotCount"/>,
+    /// more than <see cref="MaxEntryCount"/> entries, a name that is empty, not upper case, 200 bytes or longer or not
+    /// single-byte, a hash table the engine would not find an entry through, a reserved field of the wrong size, a
+    /// data bundle entry without data, or more data than a bundle can hold.
+    /// </exception>
+    public byte[] Write()
+    {
+        Validate();
+        ushort[] table = HashTable.Length == 0 ? BuildHashTable() : HashTable;
+        CheckHashTable(table);
+        if (Kind == BundleKind.Data)
+        {
+            LayOutData();
+        }
+
+        int bnhdLength = HeaderSize + (2 * SlotCount) + (EntrySize * Entries.Count);
+        long dataLength = Kind == BundleKind.Data ? Entries.Sum(e => (long)e.DataLength) : 0;
+        long fileLength = PrologueSize + bnhdLength + (Kind == BundleKind.Data ? ChunkHeaderSize + dataLength : 0);
+        if (fileLength > int.MaxValue)
+        {
+            throw new InvalidDataException($"The bundle would be {fileLength} bytes; it can hold at most 2 GB.");
+        }
+
+        var bytes = new byte[fileLength];
+        Span<byte> file = bytes;
+        BinaryPrimitives.WriteUInt32BigEndian(file, BundId);
+        BinaryPrimitives.WriteUInt32BigEndian(file[4..], (uint)(fileLength - ChunkHeaderSize));
+        BinaryPrimitives.WriteUInt32BigEndian(file[8..], BnhdId);
+        BinaryPrimitives.WriteUInt32BigEndian(file[12..], (uint)bnhdLength);
+
+        Span<byte> header = file[PrologueSize..];
+        header[0] = HashMode;
+        Reserved01.CopyTo(header[0x01..]);
+        BinaryPrimitives.WriteInt32LittleEndian(header[0x06..], SlotCount);
+        BinaryPrimitives.WriteInt32LittleEndian(header[0x0A..], Entries.Count);
+        header[0x0E] = XorKey;
+        Reserved0F.CopyTo(header[0x0F..]);
+        for (int slot = 0; slot < SlotCount; slot++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(header[(HeaderSize + (2 * slot))..], table[slot]);
+        }
+
+        for (int index = 0; index < Entries.Count; index++)
+        {
+            WriteEntry(header.Slice(HeaderSize + (2 * SlotCount) + (EntrySize * index), EntrySize), Entries[index]);
+        }
+
+        if (Kind == BundleKind.Data)
+        {
+            Span<byte> chunk = file[(PrologueSize + bnhdLength)..];
+            BinaryPrimitives.WriteUInt32BigEndian(chunk, BndtId);
+            BinaryPrimitives.WriteUInt32BigEndian(chunk[4..], (uint)dataLength);
+            Span<byte> data = chunk[ChunkHeaderSize..];
+            foreach (BundleEntry entry in Entries)
+            {
+                entry.Data!.CopyTo(data[entry.DataOffset..]);
+            }
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
     /// Builds the hash table the original files have for the current entries: each slot holds the index of the first
     /// entry whose name hashes to it, or the entry count when none does.
     /// </summary>
@@ -129,6 +212,134 @@ public sealed class BundleArchive
         }
 
         return table;
+    }
+
+    /// <summary>
+    /// Checks that the data of a data bundle lies in <c>BNDT</c> without gaps or overlaps and ends at its end, the
+    /// layout <see cref="Write"/> produces.
+    /// </summary>
+    /// <returns><see langword="true"/> for such a layout or a directory-only bundle.</returns>
+    public bool HasContiguousData()
+    {
+        if (Kind != BundleKind.Data)
+        {
+            return true;
+        }
+
+        long next = 0;
+        foreach (BundleEntry entry in Entries.OrderBy(e => e.DataOffset))
+        {
+            if (entry.DataOffset != next)
+            {
+                return false;
+            }
+
+            next += entry.DataLength;
+        }
+
+        return next == DataChunkLength;
+    }
+
+    private void Validate()
+    {
+        if (SlotCount <= 0 || SlotCount > MaxSlotCount || (SlotCount & (SlotCount - 1)) != 0)
+        {
+            throw new InvalidDataException($"slotCount {SlotCount} is not a power of two up to 0x{MaxSlotCount:X}.");
+        }
+
+        if (Entries.Count > MaxEntryCount)
+        {
+            throw new InvalidDataException($"{Entries.Count} entries; a bundle holds at most {MaxEntryCount}.");
+        }
+
+        if (Reserved01.Length != Reserved01Size || Reserved0F.Length != Reserved0FSize)
+        {
+            throw new InvalidDataException(
+                $"reserved_01 and reserved_0F must have {Reserved01Size} and {Reserved0FSize} bytes.");
+        }
+
+        if (HashTable.Length is not 0 && HashTable.Length != SlotCount)
+        {
+            throw new InvalidDataException($"The hash table has {HashTable.Length} slots, not {SlotCount}.");
+        }
+
+        foreach (BundleEntry entry in Entries)
+        {
+            string name = entry.Name;
+            if (name.Length == 0 || name.Length >= BundleEntry.NameFieldSize || name.Any(c => c > 0xFF || c == 0))
+            {
+                throw new InvalidDataException(
+                    $"Entry name '{name}' must have 1 to {BundleEntry.NameFieldSize - 1} single-byte characters.");
+            }
+
+            if (name.Any(c => c is >= 'a' and <= 'z'))
+            {
+                throw new InvalidDataException(
+                    $"Entry name '{name}' has lower-case letters; the game looks names up in upper case.");
+            }
+
+            if (entry.ReservedD0.Length != BundleEntry.ReservedD0Size)
+            {
+                throw new InvalidDataException(
+                    $"reserved_D0 of '{name}' must have {BundleEntry.ReservedD0Size} bytes.");
+            }
+
+            if (Kind == BundleKind.Data && entry.Data is null)
+            {
+                throw new InvalidDataException($"Entry '{name}' has no data.");
+            }
+
+            if (Kind == BundleKind.DirectoryOnly && (entry.DataOffset < 0 || entry.DataLength < 0))
+            {
+                throw new InvalidDataException($"Entry '{name}' has a negative data offset or length.");
+            }
+        }
+    }
+
+    private void CheckHashTable(ushort[] table)
+    {
+        for (int index = 0; index < Entries.Count; index++)
+        {
+            int slot = BundleHash.Slot(BundleHash.Compute(Entries[index].Name, HashMode), SlotCount);
+            if (table[slot] > index)
+            {
+                throw new InvalidDataException(
+                    $"The hash table starts slot {slot} at entry {table[slot]}; the engine would not find " +
+                    $"entry {index} ('{Entries[index].Name}').");
+            }
+        }
+    }
+
+    private void LayOutData()
+    {
+        long next = 0;
+        foreach (BundleEntry entry in Entries.OrderBy(e => e.DataOffset).ToList())
+        {
+            if (next > int.MaxValue)
+            {
+                throw new InvalidDataException("The file data is larger than a bundle can hold (2 GB).");
+            }
+
+            entry.DataOffset = (int)next;
+            entry.DataLength = entry.Data!.Length;
+            next += entry.DataLength;
+        }
+    }
+
+    private void WriteEntry(Span<byte> bytes, BundleEntry entry)
+    {
+        byte[] name = Encoding.Latin1.GetBytes(entry.Name);
+        for (int i = 0; i < name.Length; i++)
+        {
+            bytes[i] = (byte)(name[i] ^ XorKey);
+        }
+
+        bytes[name.Length] = XorKey;
+        Span<byte> tail = bytes[(name.Length + 1)..BundleEntry.NameFieldSize];
+        entry.NameTail.AsSpan(0, Math.Min(entry.NameTail.Length, tail.Length)).CopyTo(tail);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes[0xC8..], entry.DataLength);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes[0xCC..], entry.DataOffset);
+        entry.ReservedD0.CopyTo(bytes[0xD0..]);
     }
 
     private int ReadHeader(ref SpanReader reader, string source, int bnhdLength)
@@ -229,6 +440,7 @@ public sealed class BundleArchive
                 $"{source}: BNDT length {bndtLength} does not match the rest of the file ({reader.Remaining} bytes).");
         }
 
+        DataChunkLength = bndtLength;
         long baseOffset = PrologueSize + bnhdLength + ChunkHeaderSize;
         for (int index = 0; index < Entries.Count; index++)
         {
