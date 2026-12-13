@@ -2,11 +2,20 @@
 # The tests are synthetic: they need no game data and no OpenSquadron checkout.
 name: build
 
+# Changes to documentation only (docs/, Markdown files, LICENSE) do not start a build.
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
