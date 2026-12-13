@@ -58,10 +58,11 @@ jobs:
       - name: Build
         run: dotnet build OpenSquadron.Tools.sln -c ${{ matrix.configuration }}
 
+      # Microsoft.Testing.Platform (global.json). Data-level tests are skipped: OsqGameExe is not set.
       - name: Unit tests
         run: >-
-          dotnet test OpenSquadron.Tools.sln -c ${{ matrix.configuration }} --no-build
-          --logger trx --results-directory test-results
+          dotnet test --solution OpenSquadron.Tools.sln -c ${{ matrix.configuration }} --no-build
+          --results-directory test-results --report-xunit-trx
 
       - name: Upload test results
         if: ${{ !cancelled() }}
