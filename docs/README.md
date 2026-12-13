@@ -16,6 +16,7 @@ only; **planned** = not written yet.
 
 | Document | Covers | Status |
 |----------|--------|--------|
+| [bundle](tools/bundle.md) | List and unpack `BUNDLE.000` to `BUNDLE.049` | started |
 | [dat](tools/dat.md) | List, unpack and pack `DATA.HDR` and `DATA.DAT` | complete |
 
 ## Reference

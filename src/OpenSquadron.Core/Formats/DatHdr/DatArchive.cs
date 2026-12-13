@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using OpenSquadron.Core.Binary;
 
 namespace OpenSquadron.Core.Formats.DatHdr;
 
@@ -232,18 +233,13 @@ public static class DatArchive
 
     internal static string ReadName(ReadOnlySpan<byte> field, string what)
     {
-        int length = field.IndexOf((byte)0);
-        if (length < 0)
-        {
-            throw new InvalidDataException($"Name of {what} is not NUL-terminated.");
-        }
-
+        string name = FixedText.ReadNulTerminated(field, $"Name of {what}", out int length);
         if (field[length..].ContainsAnyExcept((byte)0))
         {
             throw new NotSupportedException($"Name of {what} has bytes after its NUL.");
         }
 
-        return Encoding.Latin1.GetString(field[..length]);
+        return name;
     }
 
     private static void WriteName(Span<byte> field, string name)

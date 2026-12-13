@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The synthetic bundle builder is shared with the Core tests. -->
+    <Compile Include="..\OpenSquadron.Core.Tests\Formats\Bundle\BundleBuilder.cs" Link="Shared\BundleBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSquadron.Cli\OpenSquadron.Cli.csproj" />
   </ItemGroup>
 

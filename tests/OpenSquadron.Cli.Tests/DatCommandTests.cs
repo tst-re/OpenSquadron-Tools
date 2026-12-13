@@ -98,7 +98,7 @@ public sealed class DatCommandTests : IDisposable
     [InlineData("dat", "list", "a", "b")]
     [InlineData("dat", "unpack", "a")]
     [InlineData("dat", "copy", "a")]
-    [InlineData("bundle", "list", "a")]
+    [InlineData("nothing", "list", "a")]
     public void Wrong_arguments_print_the_usage_on_standard_error(params string[] args)
     {
         (int code, string output, string error) = Run(args);
