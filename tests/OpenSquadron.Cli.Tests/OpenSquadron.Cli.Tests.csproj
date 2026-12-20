@@ -14,10 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The synthetic bundle builder is shared with the Core tests. -->
+    <!-- The synthetic builders and samples are shared with the Core tests. -->
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Bundle\BundleBuilder.cs" Link="Shared\BundleBuilder.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Txt\TxtBuilder.cs" Link="Shared\TxtBuilder.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Text\TxtSample.cs" Link="Shared\TxtSample.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hmt\HmtSample.cs" Link="Shared\HmtSample.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hob\HobSample.cs" Link="Shared\HobSample.cs" />
   </ItemGroup>
 
   <ItemGroup>

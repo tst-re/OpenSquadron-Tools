@@ -10,6 +10,9 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 
 ### Added
 
+- `osq model export`: the game's models (HOB files with their HMT files) as glTF 2.0 or OBJ with MTL, with
+  their textures as PNG, one file per object, from the game folder, an unpacked archive or a single file; levels
+  of detail 0 to 3. Damaged model files are rejected with the reasons of the game's own loader.
 - `osq text export` and `osq text import`: the texts of `front_TXT`, `game_TXT` and `voice_TXT` and the
   overrides of `LNGM.DAT` as gettext PO files for translators, from the game folder, an unpacked archive or a
   single file; an unchanged file imports to the same bytes.

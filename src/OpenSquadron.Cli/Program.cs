@@ -33,6 +33,7 @@ internal static class Program
             DatCommand.Create(output),
             BundleCommand.Create(output),
             TextCommand.Create(output),
+            ModelCommand.Create(output),
         };
         ParseResult result = root.Parse(args);
         if (result.Errors.Count > 0)

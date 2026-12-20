@@ -10,13 +10,13 @@ namespace OpenSquadron.Core.Tests.Formats.Hob;
 [Trait("Category", "Data")]
 public class HobFileDataTests
 {
-    private const string HmtSuffix = "_HMT";
-    private const string HobSuffix = "_HOB";
+    internal const string HmtSuffix = "_HMT";
+    internal const string HobSuffix = "_HOB";
 
     /// <summary>
     /// Every file of the archive by its path, for example <c>data/level/lv_1/opkg_HOB</c>.
     /// </summary>
-    private static Dictionary<string, byte[]> LoadFiles()
+    internal static Dictionary<string, byte[]> LoadFiles()
     {
         string folder = GameData.GetPath("DATA", "OUT");
         List<DatPackage> packages = DatArchive.Read(
