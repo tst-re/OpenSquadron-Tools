@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- The synthetic bundle builder is shared with the Core tests. -->
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Bundle\BundleBuilder.cs" Link="Shared\BundleBuilder.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Formats\Txt\TxtBuilder.cs" Link="Shared\TxtBuilder.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Text\TxtSample.cs" Link="Shared\TxtSample.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -18,6 +18,7 @@ only; **planned** = not written yet.
 |----------|--------|--------|
 | [bundle](tools/bundle.md) | List, unpack and pack `BUNDLE.000` to `BUNDLE.049` | complete |
 | [dat](tools/dat.md) | List, unpack and pack `DATA.HDR` and `DATA.DAT` | complete |
+| [text](tools/text.md) | Export the game's texts to PO files for translation and import them back | complete |
 
 ## Reference
 
