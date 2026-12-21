@@ -10,6 +10,10 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 
 ### Added
 
+- `osq slb check`: checks the menu views (SLB files) and their CLAMI scripts against the rules of the format,
+  from the game folder, unpacked bundles or single files, and lists each problem with its file, line and column:
+  the lines of the view, view references, `#include` files, comments, strings, character literals and brackets.
+
 - `osq model export`: the game's models (HOB files with their HMT files) as glTF 2.0 or OBJ with MTL, with
   their textures as PNG, one file per object, from the game folder, an unpacked archive or a single file; levels
   of detail 0 to 3. Damaged model files are rejected with the reasons of the game's own loader.

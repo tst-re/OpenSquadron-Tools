@@ -20,6 +20,7 @@
     <Compile Include="..\OpenSquadron.Core.Tests\Text\TxtSample.cs" Link="Shared\TxtSample.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hmt\HmtSample.cs" Link="Shared\HmtSample.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hob\HobSample.cs" Link="Shared\HobSample.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Formats\Slb\SlbSample.cs" Link="Shared\SlbSample.cs" />
   </ItemGroup>
 
   <ItemGroup>
