@@ -4,4 +4,8 @@
     <RootNamespace>OpenSquadron.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenSquadron.Core.Tests" />
+  </ItemGroup>
+
 </Project>
