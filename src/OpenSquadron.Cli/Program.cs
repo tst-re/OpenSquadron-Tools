@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using OpenSquadron.Core.Interop;
 
 namespace OpenSquadron.Cli;
 
@@ -35,6 +36,7 @@ internal static class Program
             TextCommand.Create(output),
             ModelCommand.Create(output),
             SlbCommand.Create(output),
+            AudioCommand.Create(output),
         };
         ParseResult result = root.Parse(args);
         if (result.Errors.Count > 0)
@@ -59,7 +61,7 @@ internal static class Program
             });
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException
-            or UnauthorizedAccessException or System.Text.Json.JsonException)
+            or UnauthorizedAccessException or System.Text.Json.JsonException or NativeLibraryException)
         {
             error.WriteLine($"error: {e.Message}");
             return ExitError;

@@ -1,5 +1,3 @@
-using OpenSquadron.Core.Formats.DatHdr;
-
 namespace OpenSquadron.Cli;
 
 /// <summary>
@@ -32,27 +30,9 @@ internal static class ModelSource
         var hmt = new Dictionary<string, Func<byte[]>>(StringComparer.OrdinalIgnoreCase);
         if (Directory.Exists(path))
         {
-            string? data = File.Exists(Path.Combine(path, "DATA", "OUT", "DATA.HDR"))
-                ? Path.Combine(path, "DATA", "OUT")
-                : File.Exists(Path.Combine(path, "DATA.HDR")) ? path
-                : null;
-            if (data is not null)
+            foreach ((string file, Func<byte[]> read) in GameDataFiles.Enumerate(path))
             {
-                List<DatPackage> packages = DatArchive.Read(
-                    File.ReadAllBytes(Path.Combine(data, "DATA.HDR")),
-                    File.ReadAllBytes(Path.Combine(data, "DATA.DAT")));
-                foreach (DatPackage package in packages)
-                {
-                    AddNodes(package.Name, package.Entries, hob, hmt);
-                }
-            }
-            else
-            {
-                foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                {
-                    string relative = Path.GetRelativePath(path, file).Replace(Path.DirectorySeparatorChar, '/');
-                    Add(relative, () => File.ReadAllBytes(file), hob, hmt);
-                }
+                Add(file, read, hob, hmt);
             }
         }
         else if (File.Exists(path))
@@ -101,25 +81,9 @@ internal static class ModelSource
         return (models, unpaired);
     }
 
-    private static void AddNodes(
-        string folder, List<DatNode> nodes, IDictionary<string, Func<byte[]>> hob, Dictionary<string, Func<byte[]>> hmt)
-    {
-        foreach (DatNode node in nodes)
-        {
-            string path = $"{folder}/{node.Name}";
-            if (node.IsDirectory)
-            {
-                AddNodes(path, node.Children, hob, hmt);
-            }
-            else if (node.Data is byte[] bytes)
-            {
-                Add(path, () => bytes, hob, hmt);
-            }
-        }
-    }
-
     private static void Add(
-        string path, Func<byte[]> read, IDictionary<string, Func<byte[]>> hob, Dictionary<string, Func<byte[]>> hmt)
+        string path, Func<byte[]> read, SortedDictionary<string, Func<byte[]>> hob,
+        Dictionary<string, Func<byte[]>> hmt)
     {
         if (HasSuffix(path, HobSuffix))
         {
