@@ -31,6 +31,12 @@ internal sealed class AudioSource
     public bool HasSamples => files.ContainsKey(DirectoryName);
 
     /// <summary>
+    /// Gets a value indicating whether the source holds the audio groups, which list the effects, and the sound objects
+    /// they play.
+    /// </summary>
+    public bool HasEffects => files.ContainsKey(ProjectName) && files.ContainsKey(PoolName);
+
+    /// <summary>
     /// Gets a value indicating whether the source holds songs.
     /// </summary>
     public bool HasSongs => songs.Count > 0;
@@ -68,9 +74,10 @@ internal sealed class AudioSource
             }
         }
 
-        if (!source.HasSamples && !source.HasSongs && !source.HasSpeech)
+        if (!source.HasSamples && !source.HasEffects && !source.HasSongs && !source.HasSpeech)
         {
-            throw new IOException($"'{path}' holds no sound files (sdir_SND, *_SNG or speech).");
+            throw new IOException(
+                $"'{path}' holds no sound files (sdir_SND, proj_SND with pool_SND, *_SNG or speech).");
         }
 
         return source;
@@ -83,6 +90,15 @@ internal sealed class AudioSource
     /// <exception cref="IOException">A file is missing.</exception>
     /// <exception cref="InvalidDataException">A file is damaged.</exception>
     public SndSampleBank ReadSamples() => SndSampleBank.Read(ReadFile(DirectoryName), ReadFile(DataName));
+
+    /// <summary>
+    /// Reads the sound effects.
+    /// </summary>
+    /// <returns>The effects, by id. Effects with the same id keep their stored order.</returns>
+    /// <exception cref="IOException"><c>proj_SND</c> is missing.</exception>
+    /// <exception cref="InvalidDataException"><c>proj_SND</c> is damaged.</exception>
+    public List<SndEffect> ReadEffects() =>
+        [.. SndProject.ReadEffects(ReadFile(ProjectName)).OrderBy(effect => effect.EffectId)];
 
     /// <summary>
     /// Reads the songs with their ids, by name.

@@ -12,12 +12,12 @@ public enum AudioState
     Stopped = 0,
 
     /// <summary>
-    /// The song or recording plays.
+    /// The song, effect or recording plays.
     /// </summary>
     Playing = 1,
 
     /// <summary>
-    /// It has ended, and the rest fades out.
+    /// It has ended or was stopped, and the rest fades out.
     /// </summary>
     Decaying = 2,
 }

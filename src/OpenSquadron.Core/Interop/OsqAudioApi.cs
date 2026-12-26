@@ -25,6 +25,11 @@ internal static partial class OsqAudioApi
     /// </summary>
     public const int Channels = 2;
 
+    /// <summary>
+    /// Volume or pan of an effect: the value of the effect table (<c>OSQAUDIO_DEFAULT</c>).
+    /// </summary>
+    public const uint Default = 255;
+
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial uint osqaudio_GetAbiVersion();
@@ -51,7 +56,15 @@ internal static partial class OsqAudioApi
 
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial OsqAudioResult osqaudio_StartEffect(uint groupId, uint effectId, uint volume, uint pan);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial OsqAudioResult osqaudio_StartSpeech(uint index);
+
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial OsqAudioResult osqaudio_Stop();
 
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

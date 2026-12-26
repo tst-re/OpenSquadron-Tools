@@ -7,11 +7,13 @@ using OpenSquadron.Core.Formats.Speech;
 namespace OpenSquadron.Cli;
 
 /// <summary>
-/// <c>osq audio</c>: list the samples, songs and speech recordings of the game and export them as WAV files.
+/// <c>osq audio</c>: list the samples, sound effects, songs and speech recordings of the game and export them as
+/// WAV files.
 /// </summary>
 internal static class AudioCommand
 {
     private const string Samples = "samples";
+    private const string Effects = "effects";
     private const string Songs = "songs";
     private const string Speech = "speech";
 
@@ -29,16 +31,39 @@ internal static class AudioCommand
         var outFolder = new Argument<string>("out-folder") { Description = "Empty or missing output folder." };
         var kind = new Option<string>("--kind")
         {
-            Description = "Only this kind: samples (instruments and effects, as stored), songs or speech.",
+            Description = "Only this kind: samples (as stored, for instruments and effects), effects (as the game " +
+                "plays them), songs or speech.",
         };
-        kind.AcceptOnlyFromAmong(Samples, Songs, Speech);
+        kind.AcceptOnlyFromAmong(Samples, Effects, Songs, Speech);
         var entry = new Option<string>("--entry")
         {
-            Description = "Export only this one, with --kind: the id of a sample, the name or id of a song, or the " +
-                "index of a speech recording.",
+            Description = "Export only this one, with --kind: the id of a sample or effect, the name or id of a " +
+                "song, or the index of a speech recording.",
         };
 
-        var list = new Command("list", "List the samples, songs and speech recordings of <source>.") { source, kind };
+        var seconds = new Option<int>("--seconds")
+        {
+            Description = Format(
+                $"Stop effects that still play after this time, 1 to {AudioRenderer.MaxEffectSeconds} seconds."),
+            DefaultValueFactory = _ => AudioRenderer.DefaultEffectSeconds,
+        };
+        seconds.Validators.Add(result =>
+        {
+            // Without tokens the default applies. The value itself throws when it is not a number.
+            if (result.Tokens.Count == 1 &&
+                (!int.TryParse(
+                    result.Tokens[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ||
+                value is < 1 or > AudioRenderer.MaxEffectSeconds))
+            {
+                result.AddError(Format($"--seconds is a number from 1 to {AudioRenderer.MaxEffectSeconds}."));
+            }
+        });
+
+        var list = new Command("list", "List the samples, effects, songs and speech recordings of <source>.")
+        {
+            source,
+            kind,
+        };
         list.SetAction(result => List(result.GetRequiredValue(source), result.GetValue(kind), output));
 
         var export = new Command("export", "Write the sounds of <source> to <out-folder> as WAV files.")
@@ -47,6 +72,7 @@ internal static class AudioCommand
             outFolder,
             kind,
             entry,
+            seconds,
         };
         export.Validators.Add(result =>
         {
@@ -54,15 +80,23 @@ internal static class AudioCommand
             {
                 result.AddError("--entry needs --kind.");
             }
+
+            // The tokens, not the value: that throws when the option is repeated, which the parser reports.
+            if (result.GetResult(seconds) is { Implicit: false } &&
+                result.GetResult(kind)?.Tokens.Any(token => token.Value != Effects) == true)
+            {
+                result.AddError("--seconds is for effects only.");
+            }
         });
         export.SetAction(result => Export(
             result.GetRequiredValue(source),
             result.GetRequiredValue(outFolder),
             result.GetValue(kind),
             result.GetValue(entry),
+            result.GetValue(seconds),
             output));
 
-        return new Command("audio", "List and export the game's samples, songs and speech.") { list, export };
+        return new Command("audio", "List and export the game's samples, effects, songs and speech.") { list, export };
     }
 
     private static int List(string sourcePath, string? kind, TextWriter output)
@@ -80,6 +114,19 @@ internal static class AudioCommand
                     : "-";
                 output.WriteLine(Format(
                     $"  {sample.Id,5}  {sample.SampleRate,5}  {sample.RootKey,3}  {sample.Seconds,7:F2}  {loop}"));
+            }
+        }
+
+        if (Includes(kind, Effects, source.HasEffects))
+        {
+            List<SndEffect> effects = source.ReadEffects();
+            output.WriteLine($"{Effects}: {effects.Count}");
+            output.WriteLine("     id  object        priority  volume  pan  key");
+            foreach (SndEffect effect in effects)
+            {
+                output.WriteLine(Format(
+                    $"  {effect.EffectId,5}  {ObjectName(effect.ObjectId),-12}  {effect.Priority,8}") +
+                    Format($"  {effect.Volume,6}  {effect.Pan,3}  {effect.Key,3}"));
             }
         }
 
@@ -111,7 +158,8 @@ internal static class AudioCommand
         return Program.ExitSuccess;
     }
 
-    private static int Export(string sourcePath, string outFolder, string? kind, string? entry, TextWriter output)
+    private static int Export(
+        string sourcePath, string outFolder, string? kind, string? entry, int effectSeconds, TextWriter output)
     {
         if (Directory.Exists(outFolder) && Directory.EnumerateFileSystemEntries(outFolder).Any())
         {
@@ -119,15 +167,21 @@ internal static class AudioCommand
         }
 
         AudioSource source = AudioSource.Open(sourcePath);
+        bool withEffects = Includes(kind, Effects, source.HasEffects);
         bool withSongs = Includes(kind, Songs, source.HasSongs);
         bool withSpeech = Includes(kind, Speech, source.HasSpeech);
 
         // Opened first: without the library nothing is written. Samples do not need it.
-        using AudioEngine? engine = withSongs || withSpeech ? AudioEngine.Open() : null;
+        using AudioEngine? engine = withEffects || withSongs || withSpeech ? AudioEngine.Open() : null;
         var counts = new List<string>();
         if (Includes(kind, Samples, source.HasSamples))
         {
             counts.Add(Count(ExportSamples(source, outFolder, entry, output), "sample"));
+        }
+
+        if (withEffects)
+        {
+            counts.Add(Count(ExportEffects(source, engine!, outFolder, entry, effectSeconds, output), "effect"));
         }
 
         if (withSongs)
@@ -167,6 +221,38 @@ internal static class AudioCommand
         }
 
         return ids.Count;
+    }
+
+    private static int ExportEffects(
+        AudioSource source, AudioEngine engine, string outFolder, string? entry, int maxSeconds, TextWriter output)
+    {
+        List<SndEffect> effects = Select(
+            source.ReadEffects(), entry, effect => IsNumber(entry, effect.EffectId), "effect");
+        source.LoadGroups(engine);
+        string folder = Path.Combine(outFolder, Effects);
+        Directory.CreateDirectory(folder);
+        int exported = 0;
+        for (int i = 0; i < effects.Count; ++i)
+        {
+            // The game lets a later record of an id replace the ones before. The effects are sorted by id.
+            SndEffect effect = effects[i];
+            if (i + 1 < effects.Count && effects[i + 1].EffectId == effect.EffectId)
+            {
+                output.WriteLine($"effect {effect.EffectId}: record skipped, a later one has the same id.");
+                continue;
+            }
+
+            RenderedEffect rendered = AudioRenderer.RenderEffect(engine, effect.GroupId, effect.EffectId, maxSeconds);
+            File.WriteAllBytes(
+                Path.Combine(folder, $"effect_{effect.EffectId:D3}.wav"),
+                WavWriter.Write(rendered.Values.Span, AudioEngine.Channels, engine.SampleRate));
+            double seconds = (double)rendered.Values.Length / AudioEngine.Channels / engine.SampleRate;
+            output.WriteLine(Format(
+                $"effect {effect.EffectId}: {seconds:F1} s{(rendered.WasStopped ? ", stopped" : "")}"));
+            ++exported;
+        }
+
+        return exported;
     }
 
     private static int ExportSongs(
@@ -220,6 +306,21 @@ internal static class AudioCommand
         }
 
         return recordings.Count;
+    }
+
+    /// <summary>
+    /// Names a sound object by the type in the top two bits of its id and the number in the others.
+    /// </summary>
+    private static string ObjectName(int id)
+    {
+        string type = (id >> 14) switch
+        {
+            0 => "macro",
+            1 => "keymap",
+            2 => "layer",
+            _ => "envelope",
+        };
+        return $"{type} {id & 0x3FFF}";
     }
 
     /// <summary>

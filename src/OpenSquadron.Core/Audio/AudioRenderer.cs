@@ -4,7 +4,7 @@ using OpenSquadron.Core.Interop;
 namespace OpenSquadron.Core.Audio;
 
 /// <summary>
-/// Renders whole songs and speech recordings with an <see cref="AudioEngine"/>, ready for a sound file.
+/// Renders whole songs, sound effects and speech recordings with an <see cref="AudioEngine"/>, ready for a sound file.
 /// </summary>
 public static class AudioRenderer
 {
@@ -13,6 +13,28 @@ public static class AudioRenderer
     /// takes less than 5 minutes.
     /// </summary>
     private const int MaxSeconds = 30 * 60;
+
+    /// <summary>
+    /// The time in seconds after which <see cref="RenderEffect"/> stops an effect, unless the caller names another one.
+    /// Every effect of the game that ends on its own is shorter.
+    /// </summary>
+    public const int DefaultEffectSeconds = 10;
+
+    /// <summary>
+    /// The longest time in seconds an effect can play before it is stopped.
+    /// </summary>
+    public const int MaxEffectSeconds = 600;
+
+    /// <summary>
+    /// The decay of a stopped effect, in seconds, after which it is faded out. The longest one of the game takes less
+    /// than 2 seconds.
+    /// </summary>
+    private const int MaxDecaySeconds = 5;
+
+    /// <summary>
+    /// Blocks within which the second stop has to end an effect. It takes 17 ms, less than a block.
+    /// </summary>
+    private const int FadeBlocks = 5;
 
     /// <summary>
     /// Renders one pass of a song and the decay of its last notes.
@@ -41,6 +63,71 @@ public static class AudioRenderer
         short[] values = RenderToEnd(engine, $"song {songId} of group {groupId}", maxSeconds);
         FadeOut(values.AsSpan(Math.Max(0, values.Length - (engine.BlockFrames * AudioEngine.Channels))));
         return values;
+    }
+
+    /// <summary>
+    /// Renders a sound effect with the volume and pan of the effect table. An effect that still plays after
+    /// <paramref name="maxSeconds"/> is stopped as the game does, and its decay follows. One that already decays by
+    /// then is faded out within 17 ms.
+    /// </summary>
+    /// <param name="engine">An engine with the audio groups loaded.</param>
+    /// <param name="groupId">Id of the effect group in <c>proj_SND</c>.</param>
+    /// <param name="effectId">Id of the effect in that group.</param>
+    /// <param name="maxSeconds">Time before the stop, 1 to <see cref="MaxEffectSeconds"/>.</param>
+    /// <returns>The sound without the silence at its end. When a small offset remains at the end, one more block, about
+    /// 20 ms, brings it to 0.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxSeconds"/> is out of range.</exception>
+    /// <exception cref="InvalidDataException">The group has no such effect, or the files lack what it
+    /// plays.</exception>
+    /// <exception cref="NativeLibraryException">The library ran out of memory.</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
+    public static RenderedEffect RenderEffect(
+        AudioEngine engine, int groupId, int effectId, int maxSeconds = DefaultEffectSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxSeconds, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxSeconds, MaxEffectSeconds);
+        (short[] values, bool wasStopped) = RenderEffectBlocks(
+            engine, groupId, effectId, Blocks(engine, maxSeconds), Blocks(engine, MaxDecaySeconds));
+        return new RenderedEffect(EndAtZero(values, engine.BlockFrames), wasStopped);
+    }
+
+    /// <summary>
+    /// Renders the blocks of an effect as the library gives them.
+    /// </summary>
+    /// <param name="engine">An engine with the audio groups loaded.</param>
+    /// <param name="groupId">Id of the effect group.</param>
+    /// <param name="effectId">Id of the effect.</param>
+    /// <param name="maxBlocks">Blocks before the effect is stopped.</param>
+    /// <param name="maxDecayBlocks">Blocks of its decay before it is stopped again, which fades it out.</param>
+    internal static (short[] Values, bool WasStopped) RenderEffectBlocks(
+        AudioEngine engine, int groupId, int effectId, int maxBlocks, int maxDecayBlocks)
+    {
+        engine.StartEffect(groupId, effectId);
+        int blockValues = engine.BlockFrames * AudioEngine.Channels;
+        var values = new short[256 * blockValues];
+        int blocks = 0;
+        for (; engine.State != AudioState.Stopped; ++blocks)
+        {
+            if (blocks == maxBlocks || blocks == maxBlocks + maxDecayBlocks)
+            {
+                engine.Stop();
+            }
+            else if (blocks > maxBlocks + maxDecayBlocks + FadeBlocks)
+            {
+                throw new InvalidDataException($"effect {effectId} of group {groupId}: it does not end.");
+            }
+
+            int length = blocks * blockValues;
+            if (length == values.Length)
+            {
+                Array.Resize(ref values, 2 * length);
+            }
+
+            engine.Render(values.AsSpan(length, blockValues));
+        }
+
+        return (values[..(blocks * blockValues)], blocks > maxBlocks);
     }
 
     /// <summary>
@@ -82,6 +169,30 @@ public static class AudioRenderer
     }
 
     /// <summary>
+    /// Cuts the frames of 0 at the end of a stereo sound. Without such frames, adds a block that goes from the last
+    /// values to 0.
+    /// </summary>
+    internal static short[] EndAtZero(short[] values, int blockFrames)
+    {
+        int length = AudioEngine.Channels *
+            ((values.AsSpan().LastIndexOfAnyExcept((short)0) + AudioEngine.Channels) / AudioEngine.Channels);
+        if (length < values.Length || length == 0)
+        {
+            return values[..length];
+        }
+
+        var ended = new short[length + (blockFrames * AudioEngine.Channels)];
+        values.CopyTo(ended, 0);
+        for (int i = length; i < ended.Length; ++i)
+        {
+            ended[i] = ended[i - AudioEngine.Channels];
+        }
+
+        FadeOut(ended.AsSpan(length));
+        return ended;
+    }
+
+    /// <summary>
     /// Takes the right channel of a recording, from the end of the silence before it to its length, or to the last
     /// value that is not 0 when that is later.
     /// </summary>
@@ -109,6 +220,12 @@ public static class AudioRenderer
 
         return mono;
     }
+
+    /// <summary>
+    /// Gets the number of blocks that hold a time.
+    /// </summary>
+    private static int Blocks(AudioEngine engine, int seconds) =>
+        ((seconds * engine.SampleRate) + engine.BlockFrames - 1) / engine.BlockFrames;
 
     private static short[] RenderToEnd(AudioEngine engine, string what, int maxSeconds)
     {

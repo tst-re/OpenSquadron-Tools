@@ -8,8 +8,8 @@ using OpenSquadron.Core.Tests.Audio;
 namespace OpenSquadron.Cli.Tests;
 
 /// <summary>
-/// Data level: <c>osq audio export</c> writes every sample, song and speech recording of the player's game (see
-/// <see cref="GameData"/>). The files take about 460 MB in the temporary folder while the test runs.
+/// Data level: <c>osq audio export</c> writes every sample, effect, song and speech recording of the player's game (see
+/// <see cref="GameData"/>). The files take about 530 MB in the temporary folder while the test runs.
 /// </summary>
 [Trait("Category", "Data")]
 [Collection(NativeAudio.Collection)]
@@ -39,6 +39,18 @@ public class AudioExportDataTests
             Assert.Equal(bank.GetValues(sample), values);
         }
 
+        // Effects and recordings also value for value: a second render of them takes a few seconds.
+        using AudioEngine engine = AudioEngine.Open();
+        source.LoadGroups(engine);
+        foreach (SndEffect effect in source.ReadEffects())
+        {
+            expected.Add($"effects/effect_{effect.EffectId:D3}.wav");
+            short[] values = ReadWav(folder.Path, expected[^1], AudioEngine.Channels, AudioEngine.GameSampleRate);
+            RenderedEffect rendered = AudioRenderer.RenderEffect(engine, effect.GroupId, effect.EffectId);
+            Assert.Equal(rendered.Values.Span, values);
+            Assert.True(values.Max() > 1000, $"Effect {effect.EffectId} is silent.");
+        }
+
         foreach (AudioSong song in source.ReadSongs())
         {
             expected.Add($"songs/{song.Name}.wav");
@@ -47,8 +59,6 @@ public class AudioExportDataTests
             Assert.Equal([0, 0], values[^2..]);
         }
 
-        // The recordings also value for value: a second render of all of them takes about 2 seconds.
-        using AudioEngine engine = AudioEngine.Open();
         source.LoadSpeech(engine);
         foreach (SpeechRecording recording in source.ReadSpeech())
         {

@@ -16,7 +16,7 @@ only; **planned** = not written yet.
 
 | Document | Covers | Status |
 |----------|--------|--------|
-| [audio](tools/audio.md) | List the samples, songs and speech recordings and export them to WAV | complete |
+| [audio](tools/audio.md) | List the samples, sound effects, songs and speech recordings and export them to WAV | complete |
 | [bundle](tools/bundle.md) | List, unpack and pack `BUNDLE.000` to `BUNDLE.049` | complete |
 | [dat](tools/dat.md) | List, unpack and pack `DATA.HDR` and `DATA.DAT` | complete |
 | [model](tools/model.md) | Export the game's models (HOB and HMT) to glTF 2.0 and OBJ | complete |

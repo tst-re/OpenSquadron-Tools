@@ -3,8 +3,8 @@
 Tools for [OpenSquadron](https://github.com/tst-re/OpenSquadron).
 
 The readers and writers of the game's file formats are part of the tools. Large engine logic that is hard to
-repeat comes from OpenSquadron itself: songs and speech are rendered by its sound library `osqaudio.dll`, the same
-C code the game uses.
+repeat comes from OpenSquadron itself: sound effects, songs and speech are rendered by its sound library
+`osqaudio.dll`, the same C code the game uses.
 
 Game data is not included. The tools work on files from your own copy of the game.
 
@@ -13,7 +13,7 @@ Game data is not included. The tools work on files from your own copy of the gam
 - .NET 10 SDK.
 - A built OpenSquadron checkout. By default the tools expect it next to this repository
   (`../OpenSquadron`). Set `OpenSquadronRoot` to use another location (see `Directory.Build.props`).
-  Only the export of songs and speech ([audio](docs/tools/audio.md)) needs it: the build copies
+  Only the export of effects, songs and speech ([audio](docs/tools/audio.md)) needs it: the build copies
   `osqaudio.dll` from `src/bin/Release` beside the tools, also in a Debug build. After a new build of
   OpenSquadron, build the tools again.
 - Windows. The engine is Win32 (x86) only, so the tools run as x86 processes.

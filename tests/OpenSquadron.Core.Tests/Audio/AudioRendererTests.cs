@@ -18,6 +18,19 @@ public class AudioRendererTests
     }
 
     [Fact]
+    public void Silence_at_the_end_of_an_effect_is_cut() =>
+        Assert.Equal([5, 5, 0, 0, 0, 3], AudioRenderer.EndAtZero([5, 5, 0, 0, 0, 3, 0, 0, 0, 0], 2));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void Silent_effect_is_empty(int length) => Assert.Empty(AudioRenderer.EndAtZero(new short[length], 2));
+
+    [Fact]
+    public void Offset_at_the_end_of_an_effect_goes_to_0_in_one_more_block() => Assert.Equal(
+        [900, 900, -40, 0, -30, 0, -20, 0, -10, 0, 0, 0], AudioRenderer.EndAtZero([900, 900, -40, 0], 4));
+
+    [Fact]
     public void Speech_loses_the_silence_before_it_and_the_left_channel() =>
         Assert.Equal([2, 4, 0], AudioRenderer.TrimSpeech([0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0], 2, 3, 0));
 
