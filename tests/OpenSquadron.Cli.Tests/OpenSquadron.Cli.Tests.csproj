@@ -14,13 +14,17 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The synthetic builders and samples are shared with the Core tests. -->
+    <!-- The synthetic builders, samples and helpers are shared with the Core tests. -->
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Bundle\BundleBuilder.cs" Link="Shared\BundleBuilder.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Txt\TxtBuilder.cs" Link="Shared\TxtBuilder.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Text\TxtSample.cs" Link="Shared\TxtSample.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hmt\HmtSample.cs" Link="Shared\HmtSample.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Hob\HobSample.cs" Link="Shared\HobSample.cs" />
     <Compile Include="..\OpenSquadron.Core.Tests\Formats\Slb\SlbSample.cs" Link="Shared\SlbSample.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Audio\NativeAudio.cs" Link="Shared\NativeAudio.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\Audio\SoundSample.cs" Link="Shared\SoundSample.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\GameData.cs" Link="Shared\GameData.cs" />
+    <Compile Include="..\OpenSquadron.Core.Tests\TempFolder.cs" Link="Shared\TempFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>

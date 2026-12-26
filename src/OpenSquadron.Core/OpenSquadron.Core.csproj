@@ -2,10 +2,20 @@
 
   <PropertyGroup>
     <RootNamespace>OpenSquadron.Core</RootNamespace>
+    <!-- The code LibraryImport generates for Interop uses pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSquadron.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Beside every program that uses this library. Without an OpenSquadron build the tools build too; what needs
+         the library then says that it is missing. IfDifferent, not PreserveNewest: another OpenSquadronRoot or
+         OsqAudioConfiguration may name a library that is older than the copy. -->
+    <None Include="$(OsqAudioDll)" Link="osqaudio.dll" Condition="Exists('$(OsqAudioDll)')"
+          CopyToOutputDirectory="IfDifferent" />
   </ItemGroup>
 
 </Project>
