@@ -10,9 +10,11 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 
 ### Added
 
-- `osq audio list` and `osq audio export`: the samples, songs and speech recordings of the game, from the game folder or
-  an unpacked archive, as WAV files. Songs are rendered as one pass with the decay of the last notes, with the game's
-  own sound library `osqaudio.dll`; the build copies it from a Release build of OpenSquadron.
+- `osq audio list` and `osq audio export`: the samples, sound effects, songs and speech recordings of the game, from the
+  game folder or an unpacked archive, as WAV files. Effects are rendered as the game plays them; those that do not end
+  are stopped after 10 seconds (`--seconds`). Songs are rendered as one pass with the decay of the last notes. Effects,
+  songs and speech come from the game's own sound library `osqaudio.dll`; the build copies it from a Release build of
+  OpenSquadron.
 - `osq slb check`: checks the menu views (SLB files) and their CLAMI scripts against the rules of the format,
   from the game folder, unpacked bundles or single files, and lists each problem with its file, line and column:
   the lines of the view, view references, `#include` files, comments, strings, character literals and brackets.

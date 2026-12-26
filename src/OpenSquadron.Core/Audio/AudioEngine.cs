@@ -4,8 +4,8 @@ using OpenSquadron.Core.Interop;
 namespace OpenSquadron.Core.Audio;
 
 /// <summary>
-/// Plays songs and speech recordings of the game to memory, block by block, with the game's own sound library
-/// <c>osqaudio.dll</c>.
+/// Plays songs, sound effects and speech recordings of the game to memory, block by block, with the game's own sound
+/// library <c>osqaudio.dll</c>.
 /// </summary>
 /// <remarks>
 /// The library has one instance for each process: a second engine can be opened only after the first one is disposed.
@@ -97,7 +97,8 @@ public sealed class AudioEngine : IDisposable
     }
 
     /// <summary>
-    /// Loads the audio groups, which songs need. They replace those of an earlier call. The engine copies the files.
+    /// Loads the audio groups, which songs and effects need. They replace those of an earlier call. The engine
+    /// copies the files.
     /// </summary>
     /// <param name="project">Content of <c>proj_SND</c>.</param>
     /// <param name="pool">Content of <c>pool_SND</c>.</param>
@@ -178,6 +179,31 @@ public sealed class AudioEngine : IDisposable
     }
 
     /// <summary>
+    /// Starts a sound effect with the volume and pan of the effect table.
+    /// </summary>
+    /// <remarks>
+    /// Many effects play until <see cref="Stop"/>. The library cannot tell them from long ones, so limit the time you
+    /// render.
+    /// </remarks>
+    /// <param name="groupId">Id of the effect group in <c>proj_SND</c>.</param>
+    /// <param name="effectId">Id of the effect in that group.</param>
+    /// <exception cref="InvalidDataException">The group has no such effect, or the files lack what it
+    /// plays.</exception>
+    /// <exception cref="NativeLibraryException">No groups are loaded, or the library ran out of memory.</exception>
+    /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
+    public void StartEffect(int groupId, int effectId)
+    {
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            Check(
+                OsqAudioApi.osqaudio_StartEffect(
+                    (uint)groupId, (uint)effectId, OsqAudioApi.Default, OsqAudioApi.Default),
+                $"effect {effectId} of group {groupId}");
+        }
+    }
+
+    /// <summary>
     /// Starts a speech recording at full volume.
     /// </summary>
     /// <param name="index">Index of the recording.</param>
@@ -190,6 +216,20 @@ public sealed class AudioEngine : IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             Check(OsqAudioApi.osqaudio_StartSpeech((uint)index), $"speech recording {index}");
+        }
+    }
+
+    /// <summary>
+    /// Ends the sound as the game does; render on until <see cref="State"/> is <see cref="AudioState.Stopped"/> to get
+    /// its decay. A call while a song or effect decays fades it out within 17 ms. Without a sound nothing happens.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The engine is disposed.</exception>
+    public void Stop()
+    {
+        lock (Gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            Check(OsqAudioApi.osqaudio_Stop(), "stop of the sound");
         }
     }
 

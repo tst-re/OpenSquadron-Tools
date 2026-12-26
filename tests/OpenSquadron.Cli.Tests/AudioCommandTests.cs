@@ -6,7 +6,7 @@ namespace OpenSquadron.Cli.Tests;
 
 /// <summary>
 /// <c>osq audio</c> through <see cref="Program.Run"/> on a synthetic game folder and an unpacked one. Tests that render
-/// songs or speech are skipped without <c>osqaudio.dll</c>.
+/// effects, songs or speech are skipped without <c>osqaudio.dll</c>.
 /// </summary>
 [Collection(NativeAudio.Collection)]
 public sealed class AudioCommandTests : IDisposable
@@ -79,6 +79,12 @@ public sealed class AudioCommandTests : IDisposable
                 "samples: 1",
                 "     id   rate  key  seconds  loop",
                 "      1  22050   60     0.00  0-99 of 100",
+                "effects: 4",
+                "     id  object        priority  volume  pan  key",
+                "      1  macro 2             50     127   64   60",
+                "      2  macro 1             50     127   64   60",
+                "      3  macro 3             50     127   64   60",
+                "      4  macro 4             50     127   64   60",
                 "songs: 3",
                 "  name              id  group   bytes",
                 "  hangar1         proj_SND has no song 3",
@@ -128,14 +134,20 @@ public sealed class AudioCommandTests : IDisposable
         Assert.Equal((Program.ExitSuccess, ""), (code, error));
         Assert.Contains("mymod: skipped, the game has no song with this name.", output, StringComparison.Ordinal);
         Assert.Contains("hangar1: skipped, proj_SND has no song 3.", output, StringComparison.Ordinal);
-        Assert.Contains("Exported 1 sample, 1 song, 2 speech recordings to ", output, StringComparison.Ordinal);
+        Assert.Contains(
+            "Exported 1 sample, 4 effects, 1 song, 2 speech recordings to ", output, StringComparison.Ordinal);
         Assert.Equal(
-            ["samples/sample_001.wav", "songs/title.wav", "speech/speech_000.wav", "speech/speech_001.wav"],
+            [
+                "effects/effect_001.wav", "effects/effect_002.wav", "effects/effect_003.wav",
+                "effects/effect_004.wav", "samples/sample_001.wav", "songs/title.wav", "speech/speech_000.wav",
+                "speech/speech_001.wav",
+            ],
             Exported());
     }
 
     [Theory]
     [InlineData("samples", "1", "samples/sample_001.wav")]
+    [InlineData("effects", "1", "effects/effect_001.wav")]
     [InlineData("songs", "TITLE", "songs/title.wav")]
     [InlineData("songs", "2", "songs/title.wav")]
     [InlineData("speech", "1", "speech/speech_001.wav")]
@@ -164,6 +176,63 @@ public sealed class AudioCommandTests : IDisposable
         Assert.Equal(Program.ExitError, code);
         Assert.Contains(problem, error, StringComparison.Ordinal);
         Assert.False(Directory.Exists(outFolder));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void Stopped_effect_is_marked_and_lasts_as_long_as_asked(int id, bool stopped)
+    {
+        NativeAudio.Require();
+
+        (int code, string output, string error) = Run(
+            "audio", "export", game, outFolder, "--kind", "effects", "--entry", $"{id}", "--seconds", "2");
+
+        Assert.Equal((Program.ExitSuccess, ""), (code, error));
+        byte[] wav = File.ReadAllBytes(Path.Combine(outFolder, "effects", $"effect_00{id}.wav"));
+        Assert.Equal((2, 22050), (BitConverter.ToInt16(wav, 22), BitConverter.ToInt32(wav, 24)));
+        double seconds = BitConverter.ToInt32(wav, 40) / 4.0 / 22050;
+        Assert.InRange(seconds, stopped ? 2 : 0.08, stopped ? 2.2 : 0.25);
+        Assert.StartsWith(
+            FormattableString.Invariant($"effect {id}: {seconds:F1} s{(stopped ? ", stopped" : "")}") +
+            Environment.NewLine,
+            output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Last_of_two_effects_with_the_same_id_is_exported()
+    {
+        // The second record of the table (macro 3) and the fourth one (macro 2, which ends on its own) get id 7.
+        NativeAudio.Require();
+        byte[] project = SoundSample.Project();
+        project[SoundSample.EffectTableOffset + 4 + 12] = 7;
+        project[SoundSample.EffectTableOffset + 4 + 36] = 7;
+        File.WriteAllBytes(Path.Combine(unpacked, "data", "sound", "proj_SND"), project);
+
+        (int code, string output, _) = Run(
+            "audio", "export", unpacked, outFolder, "--kind", "effects", "--entry", "7", "--seconds", "1");
+
+        Assert.Equal(Program.ExitSuccess, code);
+        Assert.Contains("effect 7: record skipped, a later one has the same id.", output, StringComparison.Ordinal);
+        Assert.Contains("Exported 1 effect to ", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("stopped", output, StringComparison.Ordinal);
+        Assert.Equal(["effects/effect_007.wav"], Exported());
+    }
+
+    [Theory]
+    [InlineData(0x0009)] // a macro
+    [InlineData(0x8009)] // a layer
+    public void Effect_without_its_object_is_an_error_with_its_id(ushort objectId)
+    {
+        NativeAudio.Require();
+        byte[] project = SoundSample.Project();
+        BitConverter.TryWriteBytes(project.AsSpan(SoundSample.EffectTableOffset + 4 + 2), objectId);
+        File.WriteAllBytes(Path.Combine(unpacked, "data", "sound", "proj_SND"), project);
+
+        (int code, _, string error) = Run("audio", "export", unpacked, outFolder, "--kind", "effects");
+
+        Assert.Equal(Program.ExitError, code);
+        Assert.StartsWith("error: effect 4 of group 36: not in the loaded files.", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,6 +287,7 @@ public sealed class AudioCommandTests : IDisposable
 
     [Theory]
     [InlineData("samp_SND", "samples")]
+    [InlineData("proj_SND", "effects")]
     [InlineData("proj_SND", "songs")]
     [InlineData("speech", "speech")]
     public void Missing_file_is_named(string file, string kind)
@@ -231,6 +301,22 @@ public sealed class AudioCommandTests : IDisposable
 
         Assert.Equal(Program.ExitError, code);
         Assert.Contains($"holds no {file}.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Samples_without_the_sound_objects_are_exported_alone()
+    {
+        File.Delete(Path.Combine(unpacked, "data", "sound", "pool_SND"));
+        File.Delete(Path.Combine(unpacked, "data", "speech"));
+        foreach (string song in Directory.EnumerateFiles(unpacked, "*_SNG", SearchOption.AllDirectories).ToList())
+        {
+            File.Delete(song);
+        }
+
+        (int code, string output, string error) = Run("audio", "export", unpacked, outFolder);
+
+        Assert.Equal((Program.ExitSuccess, ""), (code, error));
+        Assert.Equal($"Exported 1 sample to {outFolder}.{Environment.NewLine}", output);
     }
 
     [Fact]
@@ -268,8 +354,13 @@ public sealed class AudioCommandTests : IDisposable
 
     [Theory]
     [InlineData("audio", "list")]
-    [InlineData("audio", "list", "a", "--kind", "effects")]
+    [InlineData("audio", "list", "a", "--kind", "sounds")]
     [InlineData("audio", "export", "a")]
+    [InlineData("audio", "export", "a", "b", "--seconds", "0")]
+    [InlineData("audio", "export", "a", "b", "--seconds", "601")]
+    [InlineData("audio", "export", "a", "b", "--seconds", "x")]
+    [InlineData("audio", "export", "a", "b", "--kind", "songs", "--seconds", "5")]
+    [InlineData("audio", "export", "a", "b", "--kind", "effects", "--kind", "songs", "--seconds", "5")]
     [InlineData("audio", "export", "a", "b", "--entry", "1")]
     public void Wrong_arguments_print_the_usage(params string[] args)
     {

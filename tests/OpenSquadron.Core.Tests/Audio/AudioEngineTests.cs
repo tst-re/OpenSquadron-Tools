@@ -67,6 +67,82 @@ public class AudioEngineTests
         Assert.Equal(AudioState.Playing, engine.State);
     }
 
+    [Fact]
+    public void Effect_that_ends_is_not_stopped()
+    {
+        using AudioEngine engine = OpenWithGroups();
+
+        RenderedEffect effect = AudioRenderer.RenderEffect(
+            engine, SoundSample.EffectGroupId, SoundSample.ShortEffect);
+
+        Assert.False(effect.WasStopped);
+        Assert.InRange(Seconds(engine, effect.Values.Length), 0.08, 0.25);
+        AssertBlocks(engine, SoundSample.ShortEffect, effect.Values.Span);
+    }
+
+    [Fact]
+    public void Effect_that_plays_on_is_stopped_after_the_limit()
+    {
+        using AudioEngine engine = OpenWithGroups();
+
+        RenderedEffect effect = AudioRenderer.RenderEffect(
+            engine, SoundSample.EffectGroupId, SoundSample.HeldEffect, 1);
+
+        Assert.True(effect.WasStopped);
+        Assert.InRange(Seconds(engine, effect.Values.Length), 1, 1.2);
+        AssertBlocks(engine, SoundSample.HeldEffect, effect.Values.Span[..(engine.SampleRate * AudioEngine.Channels)]);
+    }
+
+    /// <summary>
+    /// The first effect decays at the limit, so one stop ends it. The second one decays after the first stop until the
+    /// second one, 5 s later.
+    /// </summary>
+    [Theory]
+    [InlineData(SoundSample.DecayingEffect, 1)]
+    [InlineData(SoundSample.EndlessEffect, 6)]
+    public void Decay_without_an_end_is_faded_out(int effectId, double seconds)
+    {
+        using AudioEngine engine = OpenWithGroups();
+
+        RenderedEffect effect = AudioRenderer.RenderEffect(engine, SoundSample.EffectGroupId, effectId, 1);
+
+        Assert.True(effect.WasStopped);
+        Assert.InRange(Seconds(engine, effect.Values.Length), seconds, seconds + 0.2);
+        Assert.Equal(AudioState.Stopped, engine.State);
+    }
+
+    [Fact]
+    public void Effect_that_ends_at_the_limit_is_not_stopped()
+    {
+        using AudioEngine engine = OpenWithGroups();
+        const int group = SoundSample.EffectGroupId;
+        (short[] values, _) = AudioRenderer.RenderEffectBlocks(engine, group, SoundSample.ShortEffect, 100, 1);
+        int blocks = values.Length / AudioEngine.Channels / engine.BlockFrames;
+
+        Assert.False(AudioRenderer.RenderEffectBlocks(engine, group, SoundSample.ShortEffect, blocks, 1).WasStopped);
+        Assert.True(AudioRenderer.RenderEffectBlocks(engine, group, SoundSample.ShortEffect, blocks - 1, 1).WasStopped);
+    }
+
+    [Fact]
+    public void Stop_leads_to_the_end_and_does_nothing_without_a_sound()
+    {
+        using AudioEngine engine = OpenWithGroups();
+        engine.Stop();
+        Assert.Equal(AudioState.Stopped, engine.State);
+        engine.StartEffect(SoundSample.EffectGroupId, SoundSample.HeldEffect);
+        var block = new short[engine.BlockFrames * AudioEngine.Channels];
+        engine.Render(block);
+        Assert.Equal(AudioState.Playing, engine.State);
+
+        engine.Stop();
+        for (int i = 0; i < 10; ++i)
+        {
+            engine.Render(block);
+        }
+
+        Assert.Equal(AudioState.Stopped, engine.State);
+    }
+
     [Theory]
     [InlineData(22050)]
     [InlineData(44100)]
@@ -113,6 +189,8 @@ public class AudioEngineTests
         AudioEngine.Open().Dispose();
         engine.Dispose();
         Assert.Throws<ObjectDisposedException>(() => engine.State);
+        Assert.Throws<ObjectDisposedException>(engine.Stop);
+        Assert.Throws<ObjectDisposedException>(() => engine.StartEffect(36, 1));
         Assert.Throws<ObjectDisposedException>(() => engine.LoadSpeech(SoundSample.Speech()));
     }
 
@@ -133,6 +211,9 @@ public class AudioEngineTests
         AssertRefused("song 2 of group 1: ", () => engine.StartSong(1, 2, SoundSample.Song().AsSpan(0, 40), false));
         AssertRefused("song 3 of group 1: not in", () => engine.StartSong(1, 3, SoundSample.Song(), false));
 
+        AssertRefused("effect 9 of group 36: not in", () => engine.StartEffect(36, 9));
+        AssertRefused("effect 1 of group 35: not in", () => engine.StartEffect(35, 1));
+
         // The refused files changed nothing.
         engine.StartSong(1, 2, SoundSample.Song(), false);
     }
@@ -147,6 +228,10 @@ public class AudioEngineTests
         Assert.Throws<ArgumentException>(() => engine.Render(new short[2]));
         NativeLibraryException e = Assert.Throws<NativeLibraryException>(() => engine.StartSpeech(0));
         Assert.Contains("NotLoaded", e.Message, StringComparison.Ordinal);
+        Assert.Throws<NativeLibraryException>(() => engine.StartEffect(36, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AudioRenderer.RenderEffect(engine, 36, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => AudioRenderer.RenderEffect(engine, 36, 1, AudioRenderer.MaxEffectSeconds + 1));
         engine.LoadSpeech(SoundSample.Speech());
         Assert.Throws<InvalidDataException>(() => engine.StartSpeech(2));
         Assert.Throws<InvalidDataException>(() => engine.StartSpeech(-1));
@@ -193,6 +278,23 @@ public class AudioEngineTests
         Exception? refused = Record.Exception(
             () => engine.LoadGroups(SoundSample.Project(), SoundSample.Pool(), directory, data));
         Assert.Equal(valid, refused is null);
+    }
+
+    private static double Seconds(AudioEngine engine, int values) =>
+        (double)values / AudioEngine.Channels / engine.SampleRate;
+
+    /// <summary>
+    /// Checks that an effect begins with the blocks of the library, apart from a last block that may bring it to 0.
+    /// </summary>
+    private static void AssertBlocks(AudioEngine engine, int effectId, ReadOnlySpan<short> values)
+    {
+        int blockValues = engine.BlockFrames * AudioEngine.Channels;
+        var expected = new short[values.Length / blockValues * blockValues];
+        engine.StartEffect(SoundSample.EffectGroupId, effectId);
+        engine.Render(expected);
+        int compared = Math.Max(blockValues, expected.Length - blockValues);
+        Assert.Equal(expected.AsSpan(0, compared), values[..compared]);
+        Assert.True(expected.Max() > 1000);
     }
 
     private static AudioEngine OpenWithGroups()

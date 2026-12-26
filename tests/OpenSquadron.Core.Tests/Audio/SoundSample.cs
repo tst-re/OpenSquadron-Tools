@@ -3,8 +3,8 @@ using System.Buffers.Binary;
 namespace OpenSquadron.Core.Tests.Audio;
 
 /// <summary>
-/// Synthetic sound files: song group 1 with one sample, song 2 (the id of <c>title</c>), and a speech bank with a
-/// recording of each rate. They follow the examples of the format documents.
+/// Synthetic sound files: song group 1 with one sample, song 2 (the id of <c>title</c>), effect group 36 with
+/// four effects, and a speech bank with a recording of each rate. They follow the examples of the format documents.
 /// </summary>
 internal static class SoundSample
 {
@@ -17,6 +17,36 @@ internal static class SoundSample
     /// Id of the song, that of the file <c>title_SNG</c>.
     /// </summary>
     public const int SongId = 2;
+
+    /// <summary>
+    /// Id of the effect group.
+    /// </summary>
+    public const int EffectGroupId = 36;
+
+    /// <summary>
+    /// Id of an effect that plays for 100 ms and ends on its own.
+    /// </summary>
+    public const int ShortEffect = 1;
+
+    /// <summary>
+    /// Id of an effect that plays until its key-off.
+    /// </summary>
+    public const int HeldEffect = 2;
+
+    /// <summary>
+    /// Id of an effect that ends at once but whose sample sounds on, so it decays without an end.
+    /// </summary>
+    public const int DecayingEffect = 3;
+
+    /// <summary>
+    /// Id of an effect that plays until its key-off and then decays without an end.
+    /// </summary>
+    public const int EndlessEffect = 4;
+
+    /// <summary>
+    /// Offset of the effect table in <see cref="Project"/>.
+    /// </summary>
+    public const int EffectTableOffset = 0x104;
 
     /// <summary>
     /// Number of codec frames of recording 0, at 8000 Hz.
@@ -48,22 +78,41 @@ internal static class SoundSample
 
         Put(file, uint.MaxValue);
 
-        // An effect group without objects; its record is 32 bytes long.
-        Put(file, 0x28);
-        Put16(file, 36, 1);
-        Put(file, 0x18, 0x18, 0x18, 0x18, 0x18, 0x1C, uint.MaxValue, 0, uint.MaxValue);
+        // The effect group; its record is 32 bytes long. The effects are stored by falling id, as in the game.
+        Put(file, 0x64);
+        Put16(file, EffectGroupId, 1);
+        Put(file, 0x18, 0x24, 0x20, 0x20, 0x20, 0x28);
+        Put16(file, 1, 2, 3, 4, 0xFFFF, 0xFFFF, 1, 0xFFFF); // macros, samples
+        Put16(file, 4, 0);
+        PutEffect(file, EndlessEffect, 4);
+        PutEffect(file, DecayingEffect, 3);
+        PutEffect(file, HeldEffect, 1);
+        PutEffect(file, ShortEffect, 2);
+        Put(file, uint.MaxValue);
         return [.. file];
     }
 
     /// <summary>
-    /// Builds <c>pool_SND</c>: a macro that plays the sample until the key-off.
+    /// Builds <c>pool_SND</c>: a macro that plays the sample until the key-off, one that plays it for 100 ms, and two
+    /// that end without a release of the sample, at once and at the key-off.
     /// </summary>
     public static byte[] Pool()
     {
         var file = new List<byte>();
-        Put(file, 0x10, 0x3C, 0x3C, 0x3C, 40, 1);
-        file.AddRange([0x10, 1, 0, 0, 0, 0, 0, 0, 7, 1, 0, 0, 0, 0, 0xFF, 0xFF, 0x12, 0, 0, 0, 0, 0, 0, 0]);
-        file.AddRange(new byte[8]);
+        Put(file, 0x10, 0x9C, 0x9C, 0x9C);
+        ReadOnlySpan<byte> start = [0x10, 1, 0, 0, 0, 0, 0, 0];
+        ReadOnlySpan<byte> waitForKeyOff = [7, 1, 0, 0, 0, 0, 0xFF, 0xFF];
+        ReadOnlySpan<byte> wait100Ms = [7, 0, 0, 0, 0, 0, 100, 0];
+        ReadOnlySpan<byte> release = [0x12, 0, 0, 0, 0, 0, 0, 0];
+        ReadOnlySpan<byte> end = new byte[8];
+        Put(file, 40, 1);
+        file.AddRange([.. start, .. waitForKeyOff, .. release, .. end]);
+        Put(file, 40, 2);
+        file.AddRange([.. start, .. wait100Ms, .. release, .. end]);
+        Put(file, 24, 3);
+        file.AddRange([.. start, .. end]);
+        Put(file, 32, 4);
+        file.AddRange([.. start, .. waitForKeyOff, .. end]);
         Put(file, uint.MaxValue, uint.MaxValue);
         return [.. file];
     }
@@ -162,6 +211,12 @@ internal static class SoundSample
         // One run of coded frames: the first bit 0, then the number of frames - 1 in 7 bits.
         stream[15] = (byte)((frames - 1) << 1);
         return stream;
+    }
+
+    private static void PutEffect(List<byte> file, ushort id, ushort macro)
+    {
+        Put16(file, id, macro);
+        file.AddRange([8, 50, 127, 64, 60, 0, 0, 0]); // voices, priority, volume, pan, key
     }
 
     private static void Put(List<byte> file, params ReadOnlySpan<uint> values)
