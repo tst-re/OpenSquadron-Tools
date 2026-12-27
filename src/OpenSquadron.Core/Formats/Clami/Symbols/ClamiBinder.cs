@@ -438,8 +438,14 @@ internal sealed class ClamiBinder
         }
     }
 
-    private void AddToken(ClamiSymbolDraft symbol, ClamiUsageKind kind, ClamiSpan span) =>
+    private void AddToken(ClamiSymbolDraft symbol, ClamiUsageKind kind, ClamiSpan span)
+    {
         Add(symbol, kind, span.Location, LineOf(span));
+        if (kind != ClamiUsageKind.Text)
+        {
+            symbol.Names.Add((tree, span.Start, view.Name));
+        }
+    }
 
     private void Add(ClamiSymbolDraft symbol, ClamiUsageKind kind, SlbLocation location, string text) =>
         symbol.Usages.Add((kind, location, text, view.Name));

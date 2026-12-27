@@ -1,3 +1,4 @@
+using OpenSquadron.Core.Formats.Clami.Syntax;
 using OpenSquadron.Core.Formats.Slb;
 
 namespace OpenSquadron.Core.Formats.Clami.Symbols;
@@ -31,4 +32,9 @@ internal sealed class ClamiSymbolDraft(ClamiSymbolKind kind, ClamiScope scope, s
     /// Gets the places found so far, with the name of the view.
     /// </summary>
     public List<(ClamiUsageKind Kind, SlbLocation Location, string Text, string View)> Usages { get; } = [];
+
+    /// <summary>
+    /// Gets the names in the scripts that stand for the symbol: the script, the offset of the name and the view.
+    /// </summary>
+    public List<(ClamiSyntaxTree Tree, int Start, string View)> Names { get; } = [];
 }
