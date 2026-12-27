@@ -13,6 +13,8 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 - `osq slb usages <name>`: lists every place where the scripts of the menus use a function, constant, procedure,
   variable, object or view, by meaning and not by text: names that several views or procedures declare for themselves
   are listed apart. It searches the views the game reaches from its start views, or from those given with `--view`.
+  With `--origins` it also lists where the values of each usage may come from: numbers, the bounds of other objects, the
+  mouse, texts and other functions of the game.
 - `osq slb check` parses the scripts: it reports code that is no valid statement, keywords the game does not implement
   (`break`, `continue`, `goto`), and warns about expressions the game evaluates differently from C, such as
   `(a == 1 && b == 2)`. Codes `SLB140` to `SLB155`. The syntax tree of each script, with the role and place of every

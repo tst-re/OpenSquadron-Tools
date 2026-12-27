@@ -1,5 +1,6 @@
 using System.CommandLine;
 using OpenSquadron.Core.Formats.Bundle;
+using OpenSquadron.Core.Formats.Clami.Origins;
 using OpenSquadron.Core.Formats.Clami.Symbols;
 using OpenSquadron.Core.Formats.Slb;
 
@@ -44,18 +45,25 @@ internal static class SlbCommand
             Description = "A view to start from instead of the three that the game opens itself, by the path the " +
                 @"game uses, for example rogue\config\audio.slb; can be repeated.",
         };
+        var origins = new Option<bool>("--origins")
+        {
+            Description = "List also where the values of each usage may come from: the arguments of a call, the " +
+                "value that is read or written.",
+        };
         var usages = new Command("usages", "List every place where the scripts of the game's views use a name.")
         {
             name,
             sources,
             root,
             view,
+            origins,
         };
         usages.SetAction(result => Usages(
             result.GetRequiredValue(name),
             result.GetRequiredValue(sources),
             result.GetValue(root),
             result.GetValue(view) is { Length: > 0 } views ? views : SlbViewSet.StartViews,
+            result.GetValue(origins),
             output));
 
         return new Command("slb", "Check the menu views (SLB files) and their CLAMI scripts, and find usages in them.")
@@ -109,7 +117,7 @@ internal static class SlbCommand
     }
 
     private static int Usages(
-        string name, string[] paths, string? root, IReadOnlyList<string> start, TextWriter output)
+        string name, string[] paths, string? root, IReadOnlyList<string> start, bool showOrigins, TextWriter output)
     {
         SlbViewSet set = SlbViewSet.Load(SlbSource.Open(paths, root, output), start);
         if (set.Views.Count == 0)
@@ -118,7 +126,9 @@ internal static class SlbCommand
                 $"The sources hold none of the views to start from: {string.Join(", ", start)} (see --view, --root).");
         }
 
-        List<ClamiSymbol> symbols = [.. ClamiSymbolIndex.Build(set).Find(name)];
+        ClamiSymbolIndex index = ClamiSymbolIndex.Build(set);
+        List<ClamiSymbol> symbols = [.. index.Find(name)];
+        ClamiOriginIndex? origins = showOrigins ? ClamiOriginIndex.Build(set, index) : null;
         foreach (ClamiSymbol symbol in symbols)
         {
             List<string> views = [.. set.Views.Select(v => v.Name)
@@ -127,13 +137,16 @@ internal static class SlbCommand
                 $"{Describe(symbol)} {symbol.Name}: {Count(symbol.Usages.Count, "usage")} in {ListViews(views, set)}");
             foreach (ClamiUsage usage in symbol.Usages)
             {
-                string file = usage.Location.Path[(usage.Location.Path.LastIndexOfAny(['/', '\\']) + 1)..];
                 bool isInViewFile = usage.Views.Count == 1 &&
-                    file.Equals(usage.Views[0], StringComparison.OrdinalIgnoreCase);
+                    FileNameOf(usage.Location.Path).Equals(usage.Views[0], StringComparison.OrdinalIgnoreCase);
                 string only = usage.Views.Count < views.Count && !isInViewFile
                     ? $" [{string.Join(", ", usage.Views)}]"
                     : "";
                 output.WriteLine($"{usage.Location}: {Describe(usage.Kind)}: {usage.Text}{only}");
+                foreach (ClamiValueOrigins value in origins?.Of(symbol, usage) ?? [])
+                {
+                    output.WriteLine("    " + Describe(value));
+                }
             }
 
             output.WriteLine();
@@ -203,6 +216,56 @@ internal static class SlbCommand
         ClamiUsageKind.Address => "address",
         ClamiUsageKind.Text => "name in a string",
         _ => "reference",
+    };
+
+    /// <summary>
+    /// Writes the sources of a value by kind: numbers, constants and strings as they are, the others by their
+    /// place.
+    /// </summary>
+    private static string Describe(ClamiValueOrigins value)
+    {
+        string label = value.Argument == 0
+            ? "value"
+            : $"argument {value.Argument}{(value.Parameter.Length > 0 ? $" ({value.Parameter})" : "")}";
+        IEnumerable<string> kinds = value.Origins.GroupBy(o => o.Kind).Select(g => $"{Describe(g.Key)}: " +
+            string.Join(", ", g.Select(o => Describe(o, PlaceOf(o, value))).Distinct(StringComparer.Ordinal)));
+        return $"{label} from {string.Join("; ", kinds)}";
+    }
+
+    private static string Describe(ClamiOriginSource origin, string place) => origin.Kind switch
+    {
+        ClamiOriginKind.Number or ClamiOriginKind.Constant or ClamiOriginKind.Text => origin.Text,
+        ClamiOriginKind.ObjectBounds or ClamiOriginKind.Mouse or ClamiOriginKind.ComposedText => place,
+        _ => $"{origin.Text} at {place}",
+    };
+
+    /// <summary>
+    /// Gets the place of a source with the file name only, or with the path when another source of the value is in
+    /// another file of this name.
+    /// </summary>
+    private static string PlaceOf(ClamiOriginSource origin, ClamiValueOrigins value)
+    {
+        string file = FileNameOf(origin.Location.Path);
+        return value.Origins.Any(o => o.Location.Path != origin.Location.Path && FileNameOf(o.Location.Path) == file)
+            ? origin.Location.ToString()
+            : $"{file}:{origin.Location.Line}:{origin.Location.Column}";
+    }
+
+    private static string FileNameOf(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+
+    private static string Describe(ClamiOriginKind kind) => kind switch
+    {
+        ClamiOriginKind.Number => "number",
+        ClamiOriginKind.Constant => "constant",
+        ClamiOriginKind.Text => "text",
+        ClamiOriginKind.ComposedText => "composed text",
+        ClamiOriginKind.ObjectBounds => "bounds of an object",
+        ClamiOriginKind.Mouse => "mouse",
+        ClamiOriginKind.Game => "game",
+        ClamiOriginKind.Address => "address",
+        ClamiOriginKind.NotSet => "never set",
+        ClamiOriginKind.NotCalled => "never called",
+        _ => "unknown",
     };
 
     private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";

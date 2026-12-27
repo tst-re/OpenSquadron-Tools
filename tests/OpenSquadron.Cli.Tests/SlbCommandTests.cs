@@ -260,4 +260,51 @@ public sealed class SlbCommandTests : IDisposable
         Assert.Contains("view preview.slb: 2 usages in all 2 views", output, StringComparison.Ordinal);
         Assert.Contains("PREVIEW.SLB:6:1: write: shared = 1; [view.slb]", names, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Origins_are_listed_below_each_usage()
+    {
+        string game = Game((Rogue + "ONE.SLB", SlbSample.Bytes(SlbSample.View([], enter: SlbSample.FCode(
+            "long place(long item, long x) { }",
+            "long x, box = obj_ObjectFind(\"box\");",
+            "obj_ObjectGetVal(box, OBJECT_GETVAL_bounds, &x, 0, 0, 0);",
+            "place(box, x + 5);",
+            "place(NULL, ctl_MouseGetX());")))));
+
+        (int code, string output, string error) =
+            Run("slb", "usages", "place", game, "--view", @"rogue\one.slb", "--origins");
+
+        Assert.Equal(Program.ExitSuccess, code);
+        Assert.Empty(error);
+        Assert.Equal(
+            [
+                "procedure place: 3 usages in one.slb",
+                "BUNDLE.000/SCOUNDREL/DATA/FETT/ROGUE/ONE.SLB:6:6: declaration: long place(long item, long x) { }",
+                "BUNDLE.000/SCOUNDREL/DATA/FETT/ROGUE/ONE.SLB:9:1: call: place(box, x + 5);",
+                "    argument 1 (item) from game: obj_ObjectFind(\"box\") at ONE.SLB:7:15",
+                "    argument 2 (x) from number: 5; bounds of an object: ONE.SLB:8:1",
+                "BUNDLE.000/SCOUNDREL/DATA/FETT/ROGUE/ONE.SLB:10:1: call: place(NULL, ctl_MouseGetX());",
+                "    argument 1 (item) from constant: NULL",
+                "    argument 2 (x) from mouse: ONE.SLB:10:13",
+                "",
+                "Found 1 symbol with 3 usages in 1 view.",
+                "",
+            ],
+            output.Split(Environment.NewLine));
+    }
+
+    [Fact]
+    public void Origins_in_files_with_one_name_are_given_with_their_paths()
+    {
+        string[] Lines(string first) => SlbSample.FCode(first, "all = ctl_MouseGetX();");
+        string game = Game(
+            (Rogue + "A.SLB", SlbSample.Bytes(SlbSample.View([], enter: Lines("public long all;")))),
+            (Rogue + "SUB\\A.SLB", SlbSample.Bytes(SlbSample.View([], enter: Lines("GetTime(all);")))));
+
+        (_, string output, _) = Run("slb", "usages", "GetTime", game,
+            "--view", @"rogue\a.slb", "--view", @"rogue\sub\a.slb", "--origins");
+
+        Assert.Contains(
+            "ROGUE/A.SLB:7:7, BUNDLE.000/SCOUNDREL/DATA/FETT/ROGUE/SUB/A.SLB:7:7", output, StringComparison.Ordinal);
+    }
 }

@@ -5,14 +5,14 @@ so modders find a broken view before the game reads it wrongly. `osq slb usages`
 use a name.
 
 Project: `src/OpenSquadron.Cli/` (command), `src/OpenSquadron.Core/Formats/Slb/` (reader and checks),
-`src/OpenSquadron.Core/Formats/Clami/` (preprocessor, lexer, parser and symbols),
+`src/OpenSquadron.Core/Formats/Clami/` (preprocessor, lexer, parser, symbols and origins),
 `src/OpenSquadron.Core/Formats/Bundle/` (`BundleFileSet`, the files the game opens by path).
 
 ## Usage
 
 ```powershell
 osq slb check <source>... [--root <folder>]
-osq slb usages <name> <source>... [--root <folder>] [--view <path>]...
+osq slb usages <name> <source>... [--root <folder>] [--view <path>]... [--origins]
 ```
 
 Each `<source>` is one of:
@@ -183,7 +183,37 @@ Found 1 symbol with 3 usages in 10 views.
 - Notes at the end name what the list cannot contain: a view that does not exist, a `ViewGoto` call whose view is known
   only when the script runs, and a view with errors.
 
-The exit code is 0 when the name is found, 1 when no script uses it or no view can be read, and 2 for wrong arguments.
+### Origins of values
+
+With `--origins`, a line below each usage says where every value may come from: each argument of a call, also when the
+usage is a builtin constant in that call, and the value of a variable that is read, written or declared.
+
+```text
+BUNDLE.001/SCOUNDREL/DATA/FETT/ROGUE/LIB.S:15:4: call: set_position(box, x + 5, 20);
+    argument 1 (object) from game: obj_ObjectFind("box") at LIB.S:9:10
+    argument 2 (x) from number: 5; bounds of an object: LIB.S:14:4
+    argument 3 (y) from number: 20
+```
+
+| Source | Meaning |
+|--------|---------|
+| `number`, `text`, `constant` | A number or character, a string or a builtin constant in a script, given as written. `a++` counts as a number. |
+| `composed text` | The place where `sprintf` or `strcat` puts a text together. |
+| `bounds of an object` | The place where `obj_ObjectGetVal` reads a position or size of an object (`OBJECT_GETVAL_bounds`, `OBJECT_GETVAL_polypoint`, `TEXT_GETVAL_text_bottom`) or the part of an image it shows (`GRAPHIC_GETVAL_source_cr`). |
+| `mouse` | The place where the position of the mouse is read. |
+| `game` | Another builtin function, with its call. |
+| `address` | The address of a variable or procedure. |
+| `never set`, `never called` | No script sets the variable, or calls the procedure that has the parameter. |
+| `unknown` | A name declared nowhere, a missing argument, the result of a procedure that can end without `return` and whose last statement is no expression, memory at an address that is a number, an address that is stored through a pointer (`p[0] = &a`), or a value that depends only on itself. |
+
+A value is followed backwards through assignments, `&name` arguments, pointers, the callers of a procedure and the
+results of procedures, in each view on its own; only `public` names connect views. The order of the statements and
+their conditions are not followed, and the elements of an array count as one variable, so the list says what a value
+**may** come from, not what it is in one run. The numbers of an expression are all listed, for example the 2 in `x + w
+/ 2`; the index of an array and the condition of `? :` are not.
+
+The exit code of `osq slb usages` is 0 when the name is found, 1 when no script uses it or no view can be read, and 2
+for wrong arguments.
 
 ## Engine code or C#
 
@@ -194,6 +224,7 @@ The exit code is 0 when the name is found, 1 when no script uses it or no view c
 | Lexer | C# (`OpenSquadron.Core.Formats.Clami.ClamiLexer`), written by hand | The engine reads tokens in its compiler, by context; the lexer applies the rules of the format document everywhere. |
 | Parser | C# (`OpenSquadron.Core.Formats.Clami.ClamiParser`) | The engine's compiler builds no syntax tree. The tree, with the role and place of every token, is `SlbScriptBlock.Syntax` and `SlbCheckResult.Script`. |
 | Symbols and usages | C# (`OpenSquadron.Core.Formats.Clami.Symbols.ClamiSymbolIndex`) | The engine looks names up while a script runs and keeps no list of them. The scopes follow the CLAMI document; the names of the builtin functions and constants are a table in C# that a test compares with the engine's source. |
+| Origins of values | C# (`OpenSquadron.Core.Formats.Clami.Origins.ClamiOriginIndex`) | The question is about all runs of the scripts, not one, so the game cannot answer it. |
 | Evaluation of expressions | C# (`OpenSquadron.Core.Formats.Clami.ClamiExpressionModel`) | Repeats the bookkeeping of `script_ReduceStack_518E5D` without values, to say where the engine differs from C before a script runs. |
 
 The tests cover every check on synthetic views and scripts, with the inputs of the engine's own tests of the SLB
@@ -208,8 +239,12 @@ meaning.
   not change.
 - Usages follow the text, not the run of a script: a local variable counts from its declaration on, also when a loop
   comes back to a place before it, and a `public` variable is known in all views, also those opened before the one
-  that declares it. An object that a script names by a computed string is not found. A procedure defined
+  that declares it. An object that a script names by a computed string is not found; `--origins` shows such
+  strings as `composed text`. A procedure defined
   inside another one counts as a procedure of the view.
+- `--origins` counts all definitions of a procedure, where the game uses the last one. It does not follow the cases in
+  which the game changes another variable than the script says: a `++` that spreads (`SLB151`), and the initial value of
+  a `public` variable with the name of a variable of the view.
 - The game keeps a stack of 50 states for nested statements, expressions and calls, which some 25 nested `if` blocks
   fill. The check does not count these states; it reports only code nested more than 200 levels deep (`SLB142`).
 - Not reported: `+=` and the like through a pointer variable, for which the game reads the wrong old value, and an array

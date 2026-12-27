@@ -1,4 +1,5 @@
 using OpenSquadron.Core.Formats.Bundle;
+using OpenSquadron.Core.Formats.Clami.Syntax;
 using OpenSquadron.Core.Formats.Slb;
 
 namespace OpenSquadron.Core.Formats.Clami.Symbols;
@@ -12,7 +13,14 @@ namespace OpenSquadron.Core.Formats.Clami.Symbols;
 /// </remarks>
 public sealed class ClamiSymbolIndex
 {
-    private ClamiSymbolIndex(IReadOnlyList<ClamiSymbol> symbols) => Symbols = symbols;
+    private readonly Dictionary<(ClamiSyntaxTree, int, string), ClamiSymbol> names;
+
+    private ClamiSymbolIndex(
+        IReadOnlyList<ClamiSymbol> symbols, Dictionary<(ClamiSyntaxTree, int, string), ClamiSymbol> names)
+    {
+        Symbols = symbols;
+        this.names = names;
+    }
 
     /// <summary>
     /// Gets the symbols, by name and then by their first place.
@@ -47,15 +55,40 @@ public sealed class ClamiSymbolIndex
         drafts.AddRange(publicNames.Procedures.Values);
         drafts.AddRange(viewFiles.Values);
         List<string> order = [.. set.Views.Select(v => v.Name)];
-        return new ClamiSymbolIndex([.. Join(drafts)
-            .Select(g => ToSymbol(g, order))
-            .Where(s => s.Usages.Count > 0)
-            .OrderBy(s => s.Name, StringComparer.Ordinal)
-            .ThenBy(s => s.Kind)
-            .ThenBy(s => s.Usages[0].Location.Path, StringComparer.Ordinal)
-            .ThenBy(s => s.Usages[0].Location.Line)
-            .ThenBy(s => s.Usages[0].Location.Column)]);
+        var symbols = new List<ClamiSymbol>();
+        var names = new Dictionary<(ClamiSyntaxTree, int, string), ClamiSymbol>();
+        foreach (List<ClamiSymbolDraft> group in Join(drafts).Where(g => g.Any(d => d.Usages.Count > 0)))
+        {
+            ClamiSymbol symbol = ToSymbol(group, order);
+            symbols.Add(symbol);
+            foreach ((ClamiSyntaxTree, int, string) name in group.SelectMany(d => d.Names))
+            {
+                names[name] = symbol;
+            }
+        }
+
+        return new ClamiSymbolIndex(
+            [
+                .. symbols
+                    .OrderBy(s => s.Name, StringComparer.Ordinal)
+                    .ThenBy(s => s.Kind)
+                    .ThenBy(s => s.Usages[0].Location.Path, StringComparer.Ordinal)
+                    .ThenBy(s => s.Usages[0].Location.Line)
+                    .ThenBy(s => s.Usages[0].Location.Column),
+            ],
+            names);
     }
+
+    /// <summary>
+    /// Gets the symbol that a name in a script stands for. A file that a view includes twice can give one place in the
+    /// file two meanings, so the place alone is not enough.
+    /// </summary>
+    /// <param name="tree">The script.</param>
+    /// <param name="start">The offset of the name in the code of the script.</param>
+    /// <param name="view">The name of the view.</param>
+    /// <returns>The symbol; null when there is no name at the offset.</returns>
+    internal ClamiSymbol? At(ClamiSyntaxTree tree, int start, string view) =>
+        names.GetValueOrDefault((tree, start, view));
 
     /// <summary>
     /// Finds the symbols with a name.
