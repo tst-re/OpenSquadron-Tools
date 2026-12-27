@@ -1,16 +1,18 @@
 # slb
 
 `osq slb check` checks the menu views of the game (SLB files) and their CLAMI scripts against the rules of the format,
-so modders find a broken view before the game reads it wrongly.
+so modders find a broken view before the game reads it wrongly. `osq slb usages` lists every place where the scripts
+use a name.
 
 Project: `src/OpenSquadron.Cli/` (command), `src/OpenSquadron.Core/Formats/Slb/` (reader and checks),
-`src/OpenSquadron.Core/Formats/Clami/` (preprocessor, lexer and parser), `src/OpenSquadron.Core/Formats/Bundle/`
-(`BundleFileSet`, the files the game opens by path).
+`src/OpenSquadron.Core/Formats/Clami/` (preprocessor, lexer, parser and symbols),
+`src/OpenSquadron.Core/Formats/Bundle/` (`BundleFileSet`, the files the game opens by path).
 
 ## Usage
 
 ```powershell
 osq slb check <source>... [--root <folder>]
+osq slb usages <name> <source>... [--root <folder>] [--view <path>]...
 ```
 
 Each `<source>` is one of:
@@ -57,7 +59,7 @@ standard error). `--help` (or `-h`) after the command prints its usage.
 
 | Reads | Writes |
 |-------|--------|
-| [SLB](https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/slb.md), CLAMI scripts, [BUNDLE](https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/bundle.md) | The problems found, on standard output |
+| [SLB](https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/slb.md), CLAMI scripts, [BUNDLE](https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/bundle.md) | The problems or usages found, on standard output |
 
 ### Checks
 
@@ -139,6 +141,50 @@ game's stacks of operands and operators through the expression:
 The conditions of `if` and loops and the arguments of calls are not affected by the first rule: `if (a == 1 && b == 2)`
 works.
 
+### Usages
+
+`osq slb usages` works like "find usages" of an editor: it looks a name up by the scopes of the game, so two variables
+with one name are two symbols. The name is that of a builtin function or constant, a procedure, a variable or parameter
+(upper and lower case differ), of an object, or the file name of a view. Views with the same file name are listed by
+their paths.
+
+```powershell
+osq slb usages set_position C:\Game\ROGUE
+osq slb usages set_position C:\Work\mod C:\Game\ROGUE --view rogue\mymenu.slb
+```
+
+It searches the views the game can open: from the three that the game opens itself (`rogueLogin_P.slb`,
+`rogueTitle2_P.slb`, `config\general_P.slb`) through the goto fields of the objects and the `ViewGoto` calls, each with
+its underlay and overlay. `--view` gives other views to start from, by the path the game uses; it can be repeated.
+
+```text
+procedure set_position: 3 usages in first.slb, second.slb
+BUNDLE.001/SCOUNDREL/DATA/FETT/ROGUE/LIB.S:12:6: declaration: long set_position(long object, long x, long y)
+BUNDLE.002/SCOUNDREL/DATA/FETT/ROGUE/FIRST.SLB:80:4: call: set_position(box, 10, 20);
+BUNDLE.002/SCOUNDREL/DATA/FETT/ROGUE/SECOND.SLB:91:4: call: set_position(box, 30, 20);
+
+Found 1 symbol with 3 usages in 10 views.
+```
+
+| Usage | Meaning |
+|-------|---------|
+| `declaration` | A variable, parameter or procedure is declared, or the record of an object starts. |
+| `call` | A procedure or builtin function is called. |
+| `read`, `write`, `read and write` | A value is read, replaced by `=`, or both (`+=`, `++` and the like). |
+| `address` | `&name`, or the name of an array without an index: the called function may change the value. Also the name of a procedure without a call. |
+| `name in a string` | A string literal equals the name of an object of the view or the file name of a view. |
+| `reference` | A field of the view file names an object (`slaveName`) or a view (goto field, underlay, overlay). |
+
+- A script file that several views include is one place. Views after a line in `[ ]` are given when the name has this
+  meaning only in some of the views of the symbol.
+- `unknown name` is a name that no script of the view declares and the game does not have. The original scripts hold
+  six, for example procedures that shared scripts call and only some views define. A script that reaches such a name
+  ends there.
+- Notes at the end name what the list cannot contain: a view that does not exist, a `ViewGoto` call whose view is known
+  only when the script runs, and a view with errors.
+
+The exit code is 0 when the name is found, 1 when no script uses it or no view can be read, and 2 for wrong arguments.
+
 ## Engine code or C#
 
 | Component | Implementation | Reason |
@@ -147,24 +193,32 @@ works.
 | Preprocessor | C# (`OpenSquadron.Core.Formats.Clami.ClamiPreprocessor`) | Follows `script_FinalizeCode_50F5D2`, with the source of every byte kept for the messages. Two rules are its own: an include cycle and an existing `//$$INCLUDE:` marker are reported and not inserted. |
 | Lexer | C# (`OpenSquadron.Core.Formats.Clami.ClamiLexer`), written by hand | The engine reads tokens in its compiler, by context; the lexer applies the rules of the format document everywhere. |
 | Parser | C# (`OpenSquadron.Core.Formats.Clami.ClamiParser`) | The engine's compiler builds no syntax tree. The tree, with the role and place of every token, is `SlbScriptBlock.Syntax` and `SlbCheckResult.Script`. |
+| Symbols and usages | C# (`OpenSquadron.Core.Formats.Clami.Symbols.ClamiSymbolIndex`) | The engine looks names up while a script runs and keeps no list of them. The scopes follow the CLAMI document; the names of the builtin functions and constants are a table in C# that a test compares with the engine's source. |
 | Evaluation of expressions | C# (`OpenSquadron.Core.Formats.Clami.ClamiExpressionModel`) | Repeats the bookkeeping of `script_ReduceStack_518E5D` without values, to say where the engine differs from C before a script runs. |
 
 The tests cover every check on synthetic views and scripts, with the inputs of the engine's own tests of the SLB
 reader and the script loader where they apply. As a data-level test, every view and script of the player's bundles
-passes without an error, and every token has a role in a statement.
+passes without an error, every token has a role in a statement, and every name in the views of the game has exactly one
+meaning.
 
 ## Limitations
 
-- Names are not looked up: an undeclared variable, an unknown function and a wrong number of arguments are not found. For
-  the same reason `SLB151` is reported also when the later name is a constant, which the game does not change.
+- `osq slb check` does not look names up: an undeclared variable, an unknown function and a wrong number of arguments
+  are not found. For the same reason `SLB151` is reported also when the later name is a constant, which the game does
+  not change.
+- Usages follow the text, not the run of a script: a local variable counts from its declaration on, also when a loop
+  comes back to a place before it, and a `public` variable is known in all views, also those opened before the one
+  that declares it. An object that a script names by a computed string is not found. A procedure defined
+  inside another one counts as a procedure of the view.
 - The game keeps a stack of 50 states for nested statements, expressions and calls, which some 25 nested `if` blocks
   fill. The check does not count these states; it reports only code nested more than 200 levels deep (`SLB142`).
 - Not reported: `+=` and the like through a pointer variable, for which the game reads the wrong old value, and an array
   with more initial values than elements.
 - No check through the engine's own reader: `scoundrel_api` exports no view loader or script compiler, so the C#
   checks are not compared with the engine's on the same files.
-- Images, animations, text databases, the map view of a navigation map and the views a script opens with
-  `ViewGoto` are not looked up. The script text of a radio button object is read as text, not checked as a script.
+- Images, animations, text databases and the map view of a navigation map are not looked up; `osq slb check` does not
+  look up the views a script opens with `ViewGoto` either. The script text of a radio button object is read as text,
+  not checked as a script.
 - The six object types the game files do not use are read by the lines of the format document; the engine's
   readers of these types have no guards (OpenSquadron
   [DEFERRED.md](https://github.com/tst-re/OpenSquadron/blob/main/docs/DEFERRED.md#d5-slb-types-without-guards)).

@@ -1,7 +1,7 @@
 namespace OpenSquadron.Core.Formats.Slb;
 
 /// <summary>
-/// The underlay or overlay line of an SLB file: another view, read as a layer.
+/// A view named by an SLB file (underlay, overlay or goto field), by a script or as a start view.
 /// </summary>
 /// <param name="BasePath">The base path, ending with <c>\</c>.</param>
 /// <param name="FileName">The file name.</param>

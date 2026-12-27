@@ -13,6 +13,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The OpenSquadron checkout, for the tests that compare tables of the tools with those of the engine's source. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="OpenSquadronRoot" Value="$(OpenSquadronRoot)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSquadron.Core\OpenSquadron.Core.csproj" />
   </ItemGroup>

@@ -3,8 +3,8 @@ using OpenSquadron.Core.Formats.Bundle;
 namespace OpenSquadron.Cli;
 
 /// <summary>
-/// Where <c>osq slb check</c> finds views and scripts: game folders, folders unpacked by <c>osq bundle unpack</c>,
-/// other folders and single files, joined into one <see cref="BundleFileSet"/>.
+/// Where the <c>osq slb</c> commands find views and scripts: game folders, folders unpacked by
+/// <c>osq bundle unpack</c>, other folders and single files, joined into one <see cref="BundleFileSet"/>.
 /// </summary>
 internal static class SlbSource
 {

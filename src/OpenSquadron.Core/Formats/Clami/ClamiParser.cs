@@ -557,8 +557,10 @@ internal sealed class ClamiParser
         {
             int parameterStart = position;
             string type = TakeType();
+            int parameterNameStart = position;
             string parameter = TakeName(ClamiTokenRole.ParameterDeclaration);
-            parameters.Add(new ClamiParameter(SpanFrom(parameterStart), type, parameter));
+            parameters.Add(new ClamiParameter(
+                SpanFrom(parameterStart), type, parameter, SpanFrom(parameterNameStart)));
             if (Current != ",")
             {
                 break;
