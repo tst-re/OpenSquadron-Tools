@@ -1,0 +1,882 @@
+% Examples of the script language of the menus (CLAMI) with the results of the game. test_clami runs every one of them;
+% other tools can compare their reading of the language with the same file. The rules:
+% docs/architecture/insane/clami.md.
+%
+% Format, by the first character of a line:
+%   @ title     a new example; the title says what it shows
+%   > values    what the script gives to emit(), a function that notes its argument
+%   ! message   the start of the first message in the log; without this line the log stays empty
+%   >> and !!   the same when the script runs from its source text, where that differs. The game compiles every script
+%               before its first run.
+%   ? codes     the problems that `osq slb check` of OpenSquadron-Tools reports; test_clami does not read them
+%   +           another script of the same view; the scripts run one after the other
+%   %           a comment
+% Every other line is code.
+%
+% Not covered: what needs time or a second view (functions that wait, public names after a view change), the states of
+% deeply nested code, and the preprocessor (test_script_text).
+
+% --- Statements
+
+@ An empty expression has the value 1
+int a=;
+emit(a);
+if () emit(2);
+> 1 2
+
+@ An empty statement does nothing
+;
+emit(1);;
+> 1
+
+@ A comma ends an expression statement
+emit(1), emit(2);
+> 1 2
+
+@ Only the first statement of a comma list depends on an if
+if (0) emit(1), emit(2);
+> 2
+? SLB153
+
+@ An else after a comma list is an error
+if (1) emit(1), emit(2); else emit(3);
+> 1 2
+! Unexpected 'else' found.
+? SLB140 SLB153
+
+@ An else belongs to the nearest if
+if (1) if (0) emit(1); else emit(2);
+> 2
+
+@ A chain of else if takes one branch
+if (0) emit(1); else if (1) emit(2); else emit(3);
+> 2
+
+@ A while loop ends when its condition is 0
+int i=0;
+while (i<2) emit(i++);
+> 0 1
+
+@ A do loop runs at least once
+int i=5;
+do emit(i++); while (i<2);
+> 5
+
+@ A for loop has lists in its first and second part
+int i,j;
+for (i=0,j=9; j=j-1,i<2; i++) emit(j);
+> 8 7
+
+@ A list in the third part of a for loop is an error
+int i,j;
+for (i=0,j=9; i<2; i++,j--) emit(j);
+> 8 7
+! Syntax Error. ')' expected.
+!!
+? SLB146
+
+@ A return at the top level ends the script
+emit(1);
+return 5;
+emit(2);
+> 1
+
+@ A return needs its semicolon
+emit(1);
+return
+> 1
+! Unexpected end of file.
+? SLB140
+
+@ break is a keyword without an implementation
+while (1) { emit(1); break; }
+> 1
+! Sorry, not implemented yet
+? SLB141
+
+@ continue is a keyword without an implementation
+while (1) continue;
+>
+! Sorry, not implemented yet
+? SLB141
+
+@ goto is a keyword without an implementation
+goto x;
+>
+! Sorry, not implemented yet
+? SLB141
+
+@ unsigned is a keyword without an implementation
+unsigned int a;
+>
+! Sorry, Keyword not yet implemented
+? SLB141
+
+@ signed is a keyword without an implementation
+signed int a;
+>
+! Sorry, Keyword not yet implemented
+? SLB141
+
+@ A keyword without an implementation is an error in a branch that is not taken
+emit(1);
+if (0) { break; }
+emit(2);
+> 1
+! Sorry, not implemented yet
+? SLB141
+
+@ A type name is a name in an expression
+int string=5;
+emit(string);
+> 5
+
+@ A last call without its semicolon is carried out
+emit(1);
+emit(2)
+> 1 2
+! Unexpected end of file.
+? SLB154
+
+@ A last assignment without its semicolon is not carried out
+int a=1;
+a=2
+>
+! Unexpected end of file.
+? SLB154
+
+@ An if without else as the body of another statement must not be the last text
+emit(1);
+if (1) if (1) emit(2);
+> 1 2
+! Unexpected end of file.
+? SLB155
+
+% --- Expressions
+
+@ The levels of the operators are those of C
+emit(2+3*4);
+emit(1<<2+1);
+emit(1|6&2);
+emit(1||0&&0);
+> 14 8 3 1
+
+@ Operators of one level group from the left
+emit(10-3-2);
+emit(100/5/2);
+> 5 10
+
+@ Comparisons, shifts and bit operators
+emit(~5);
+emit(100>>2);
+emit(1<=1); emit(2>1); emit(1>=2); emit(5!=4);
+emit(6^3); emit(6&3); emit(6|3);
+> -6 25 1 1 0 1 5 2 7
+
+@ Assignments group from the right
+int a,b;
+a=b=7;
+emit(a);
+emit(b);
+> 7 7
+
+@ An assignment has a value
+int a;
+emit(a=2+3);
+> 5
+
+@ Every compound assignment
+int a=12;
+a+=3; emit(a);
+a-=5; emit(a);
+a*=2; emit(a);
+a/=3; emit(a);
+a%=4; emit(a);
+a<<=3; emit(a);
+a>>=1; emit(a);
+a|=3; emit(a);
+a&=6; emit(a);
+a^=5; emit(a);
+> 15 10 20 6 2 16 8 11 2 7
+
+@ A division rounds towards 0
+emit(-5/2);
+emit(5%3);
+> -2 2
+
+@ A division by 0 ends the script
+emit(1);
+emit(5/0);
+emit(2);
+> 1
+! Attempted divide-by-zero.
+
+@ A remainder by 0 ends the script
+emit(1);
+emit(5%0);
+emit(2);
+> 1
+! Attempted divide-by-zero.
+
+@ A compound division by 0 ends the script
+int a=5;
+a/=0;
+emit(a);
+>
+! Attempted divide-by-zero.
+
+@ A compound remainder by 0 ends the script
+int a=5;
+a%=0;
+emit(a);
+>
+! Attempted divide-by-zero.
+
+@ A division by 0 in a branch that is not taken does nothing
+if (0) emit(5/0);
+emit(2);
+> 2
+
+@ The smallest number divided by -1 stays
+int a=0x80000000, b=0-1;
+emit(a/b);
+emit(a%b);
+a/=b;
+emit(a);
+a%=b;
+emit(a);
+> -2147483648 0 -2147483648 0
+
+@ Numbers are decimal, hexadecimal or octal, characters are numbers
+emit(17);
+emit(017);
+emit(0x1F);
+emit('a');
+> 17 15 31 97
+
+@ Parentheses apply one waiting operator
+emit((2*3+4));
+emit((2+3*4));
+emit(((2+3)*4));
+> 10 12 20
+? SLB150
+
+@ Operators that wait before a parenthesis with two waiting operators are lost
+emit(10+(2+3*4));
+> 12
+? SLB150
+
+@ A comparison in parentheses with && keeps only the last part
+emit((1==2 && 3==3));
+emit(((1==2) && (3==3)));
+> 1 0
+? SLB150
+
+@ A conditional expression in parentheses loses the operators before it
+int n=8;
+emit(10+(1?2:3));
+emit(n=(1?2:3));
+emit(n);
+> 2 2 8
+? SLB150
+
+@ The condition of an if is not affected by the rule of parentheses
+if (1==2 && 3==3) emit(1); else emit(2);
+> 2
+
+@ Of several prefix operators the last applies
+emit(!!5);
+emit(!-1);
+> 0 -1
+? SLB150
+
+@ After a prefix minus each later minus is a prefix too
+emit(-2-3);
+emit(-5+2-1);
+emit(0-2-3);
+> -3 -6 -5
+? SLB150
+
+@ After a prefix & each later & is a prefix too
+int a=3,b=6;
+emit(&a!=0&b);
+> 1
+? SLB150
+
+@ A compound subtraction after a prefix minus is an error
+int b=5;
+emit(-1+(b-=2));
+>
+! Syntax Error. Symbol Name expected.
+? SLB140
+
+@ A compound &= after a prefix minus is an error
+int b=5;
+emit(-1+(b&=2));
+>
+! Syntax Error. Symbol Name expected.
+? SLB140
+
+@ A & needs a variable
+emit(&5);
+>
+! Can only return address of variable.
+? SLB143
+
+@ A prefix ++ changes every variable after it
+int a=1,b=5;
+emit(++a+b);
+emit(b);
+> 8 6
+? SLB151
+
+@ A prefix ++ after a variable changes only its own
+int a=1,b=5;
+emit(b + ++a);
+emit(a);
+emit(b);
+> 7 2 5
+
+@ A postfix ++ gives the old value
+int a=1;
+emit(a++);
+emit(a);
+> 1 2
+
+@ && and || evaluate both sides
+emit(0&&emit(7));
+emit(1||emit(8));
+> 7 0 8 1
+
+@ A variable on the right side of || changes although the left side decides
+int a=1,b=0;
+if (a || b++) emit(1);
+emit(b);
+> 1 1
+? SLB152
+
+@ A conditional expression evaluates both sides
+emit(1?emit(5):emit(6));
+> 5 6 5
+
+@ Conditional expressions chain after the colon
+emit(0?2:0?4:5);
+> 5
+
+@ A conditional expression in parentheses after the colon decides both
+emit(1?2:(0?3:4));
+> 4
+? SLB150
+
+@ A conditional expression between ? and : is an error
+emit(1?0?7:8:9);
+>
+! Malformed conditional expression.
+? SLB144
+
+@ In parentheses between ? and : the inner condition decides both
+emit(1?(0?7:8):9);
+> 9
+? SLB150
+
+@ A ++ needs a variable
+5++;
+emit(1);
+>
+! Cannot assign a value to an expression.
+? SLB143
+
+@ An assignment needs a variable
+5=3;
+>
+! Cannot assign a value to an expression.
+? SLB143
+
+@ Two operands need an operator between them
+emit(1 2);
+>
+! Illegal operator found evaluating expression.
+? SLB140
+
+@ There is no unary *
+int a=5;
+emit(*a);
+>
+! Syntax Error. Symbol Name expected.
+? SLB140
+
+@ An expression holds 14 operands
+emit(1+(2+(3+(4+(5+(6+(7+(8+(9+(10+(11+(12+(13+14)))))))))))));
+> 105
+
+@ An expression with 15 operands is an error
+emit(1+(2+(3+(4+(5+(6+(7+(8+(9+(10+(11+(12+(13+(14+15))))))))))))));
+>
+! Operand stack overflow evaluating expression.
+? SLB142
+
+@ A prefix operator counts as an operand
+emit(1+(2+(3+(4+(5+(6+(7+(8+(9+(10+(11+(12+(13+!14)))))))))))));
+>
+! Operand stack overflow evaluating expression.
+? SLB142
+
+% --- Variables
+
+@ A value is cut to the size of its type
+char c=200; emit(c);
+uchar d=200; emit(d);
+short s=40000; emit(s);
+> -56 200 -25536
+
+@ Numbers overflow
+int a=0x7fffffff;
+a++;
+emit(a);
+> -2147483648
+
+@ An array has at least two elements
+int a[1]={4};
+emit(a[0]);
+emit(a[1]);
+> 4 0
+
+@ An array without a size has two elements
+int a[]={4,5};
+emit(a[1]);
+> 5
+
+@ The values of an array can be fewer than its elements
+int a[3]={4,5};
+emit(a[1]);
+emit(a[2]);
+> 5 0
+
+@ More values than elements end the script
+int a[2]={1,2,3};
+emit(1);
+>
+! variable_setval() - Variable bounds 2 exceeded for a
+
+@ Reading past the end of an array gives 0
+int a[2];
+emit(a[5]);
+> 0
+! variable_getval() - Variable bounds 5 exceeded for a
+
+@ Writing past the end of an array ends the script
+int a[2];
+a[5]=1;
+emit(3);
+>
+! variable_getval() - Variable bounds 5 exceeded for a
+
+@ A negative index ends the script
+int a[3];
+emit(a[-1]);
+emit(9);
+>
+! Array Index out of bounds.
+
+@ A text is copied into an array
+char s[4]="abc";
+emit(s[0]);
+emit(s[3]);
+> 97 0
+
+@ An array is too small for a text and its end
+char s[3]="abc";
+emit(s[1]);
+>
+! Array Index out of bounds.
+
+@ A pointer reads and writes the elements of an array
+int a[3]={4,5,6};
+pint p;
+p=a;
+emit(p[1]);
+p[1]=9;
+emit(a[1]);
+p=&a[1];
+emit(p[1]);
+> 5 9 6
+! variable_getval() - Variable bounds 1 exceeded for p
+
+@ A pointer to bytes
+char a[4]={1,2,3,4};
+pchar p,q;
+p=a;
+p[1]=200;
+emit(a[1]);
+q=&p[2];
+emit(q[1]);
+> -56 4
+! variable_getval() - Variable bounds 1 exceeded for p
+
+@ A pointer to 16-bit numbers
+short a[4]={1,2,3,4};
+pshort p,q;
+p=a;
+p[1]=40000;
+emit(a[1]);
+q=&p[2];
+emit(q[1]);
+> -25536 4
+! variable_getval() - Variable bounds 1 exceeded for p
+
+@ A pointer to 32-bit numbers
+long a[4]={1,2,3,4};
+plong p,q;
+p=a;
+p[1]=40000;
+emit(a[1]);
+q=&p[2];
+emit(q[1]);
+> 40000 4
+! variable_getval() - Variable bounds 1 exceeded for p
+
+@ A pointer to int
+int a[4]={1,2,3,4};
+pint p,q;
+p=a;
+q=&p[2];
+emit(q[1]);
+> 4
+
+@ ++ works through a pointer
+int a[3]={4,5,6};
+pint p;
+p=a;
+emit(++p[1]);
+emit(p[1]++);
+emit(a[1]);
+> 6 6 7
+
+@ An array cannot be assigned as a whole
+int a[3];
+a=1;
+emit(1);
+>
+! Pointer variable expected.
+
+@ The address of an element past the end ends the script
+int a[3];
+emit(&a[9]!=0);
+>
+! variable_getval() - Variable bounds 9 exceeded for a
+
+@ A variable without a size has no elements
+int a=3;
+emit(&a[1]!=0);
+>
+! Pointer variable expected.
+
+@ An assignment to an unknown name ends the script
+unknown=1;
+emit(1);
+>
+! Unknown operand 'unknown'
+
+@ The address of an unknown name ends the script
+emit(&unknown!=0);
+>
+! Unknown operand 'unknown'
+
+@ A compound assignment through a pointer reads the wrong old value
+int a[3]={4,5,6};
+pint p;
+p=a;
+p[1]+=5;
+emit(a[1]);
+> 5
+! variable_getval() - Variable bounds 1 exceeded for p
+
+@ Names are compared with case
+int A=1,a=2;
+emit(A);
+emit(a);
+> 1 2
+
+@ A name can have 39 characters
+int abcdefghijabcdefghijabcdefghijabcdefghi=4;
+emit(abcdefghijabcdefghijabcdefghijabcdefghi);
+> 4
+
+@ A name of 40 characters is not found
+int abcdefghijabcdefghijabcdefghijabcdefghij=4;
+emit(abcdefghijabcdefghijabcdefghijabcdefghij);
+>
+! Variable Unknown.
+
+@ An unknown name ends the script
+emit(1);
+emit(unknown);
+emit(2);
+> 1
+! Unknown operand 'unknown'
+
+@ A name that starts with a digit is created but cannot be read
+int 1a=5;
+emit(1);
+emit(1a);
+> 1
+! Illegal operator found evaluating expression.
+? SLB140
+
+@ An array has one index
+int a[2][2];
+>
+! Syntax Error. ';' expected.
+? SLB140
+
+% --- Scopes
+
+@ A variable at the top level belongs to the view
+int a=3;
++
+emit(a);
+> 3
+
+@ A variable in a block belongs to the script
+{ int a=3; }
+emit(a);
++
+emit(a);
+> 3
+! Unknown operand 'a'
+
+@ Blocks are no scopes in a procedure
+int f() { if (1) { int a=5; } return a; }
+emit(f());
+> 5
+
+@ A procedure sees the variables of the view
+int f() { a=8; return a; }
+int a=7;
+emit(f());
+emit(a);
+> 8 8
+
+@ A local variable hides the one of the view
+int a=7;
+int f() { int a=1; a=8; return a; }
+emit(f());
+emit(a);
+> 8 7
+
+@ A procedure does not see the variables of its caller
+int g() { return q; }
+int f() { int q=8; return g(); }
+emit(f());
+>
+! Unknown operand 'q'
+
+@ A static variable keeps its value between calls
+int f() { static int n=5; n++; return n; }
+emit(f());
+emit(f());
+> 6 7
+
+@ A static variable of a script is not known in other scripts
+static int a=4;
+int f() { return a; }
+emit(f());
++
+emit(f());
+emit(a);
+> 4 4
+! Unknown operand 'a'
+
+@ A static procedure is not known in other scripts
+static int f() { return 4; }
+emit(f());
++
+emit(f());
+> 4
+! Error calling function 'f'
+
+@ A public variable is known in other scripts
+public int a=4;
++
+emit(a);
+> 4
+
+@ The value of a public variable goes to a variable of the view with its name
+int a=6;
+public int a=5;
+emit(a);
+> 5
+
+@ A procedure inside a procedure belongs to the script
+int g() { int f() { return 5; } return f(); }
+emit(g());
+emit(f());
++
+emit(f());
+> 5 5
+! Error calling function 'f'
+
+@ A procedure inside a procedure hides one of the view from then on
+int f() { return 1; }
+int g() { int f() { return 5; } return f(); }
+emit(f());
+emit(g());
+emit(f());
++
+emit(f());
+> 1 5 5 1
+
+@ A procedure two levels deep belongs to the outer procedure
+int g() { int h() { int f() { return 5; } return 1; } h(); return f(); }
+emit(g());
+emit(h());
+emit(f());
+> 5 1
+! Error calling function 'f'
+
+@ A public procedure inside a procedure is known in other scripts
+int g() { public int f() { return 5; } return 1; }
+emit(g());
++
+emit(f());
+> 1 5
+
+@ A variable declared again keeps its value when the type is the same
+int a=3;
+int a=4,b=5;
+emit(a);
+emit(b);
+> 3 0
+
+@ A variable declared again with another type ends the script
+int a=3;
+long a=4;
+emit(a);
+>
+! variable_alloc() - a already exists
+
+@ A variable declared again with another size ends the script
+int a[3];
+int a[4];
+emit(1);
+>
+! variable_alloc() - a already exists
+
+@ A variable declared with the name of a parameter is the parameter
+int f(int x) { int x; return x; }
+emit(f(4));
+> 4
+
+@ A builtin constant comes before a variable
+int TRUE=7;
+emit(TRUE);
+> 1
+
+@ A builtin function can share its name with a variable
+int emit=4;
+emit(emit);
+> 4
+
+% --- Calls
+
+@ A procedure can be called before its definition
+emit(f());
+int f() { return 3; }
+> 3
+>>
+!! Error calling function 'f'
+
+@ The last definition of a procedure applies to all calls
+int f() { return 1; }
+emit(f());
+int f() { return 2; }
+emit(f());
+> 2 2
+>> 1 2
+
+@ Arguments are evaluated from left to right
+int f(int a,int b) { return a-b; }
+emit(f(emit(5),emit(2)));
+> 5 2 3
+
+@ A procedure without return gives its last value
+int f(int x) { x*3; }
+emit(f(4));
+> 12
+
+@ A procedure can call itself
+int f(int n) { if (n<2) return 1; return n*f(n-1); }
+emit(f(5));
+> 120
+
+@ An address lets a procedure write a variable
+int f(pint p) { p[0]=5; return 0; }
+int a;
+f(&a);
+emit(a);
+> 5
+
+@ A wrong number of arguments ends the script
+int f(int x,int y) { return x; }
+emit(1);
+emit(f(4));
+emit(2);
+> 1
+! Received wrong number of parameters.
+
+@ A wrong number of arguments of a builtin function ends the script
+emit(1,2);
+>
+! Received wrong number of parameters.
+
+@ An unknown function ends the script
+emit(1);
+unknown(1);
+emit(2);
+> 1
+! Error calling function 'unknown'
+
+@ An error in a procedure ends its caller
+int f() { emit(1); unknown(); return 1; }
+f();
+emit(2);
+> 1
+! Error calling function 'unknown'
+
+@ An error in a script does not stop the others
+unknown();
++
+emit(1);
+> 1
+! Error calling function 'unknown'
+
+@ A last argument can be empty
+int f(int a,int b) { return b; }
+emit(f(3,));
+> 1
+
+@ A first argument cannot be empty when others follow
+int f(int a,int b) { return b; }
+emit(f(,3));
+>
+! Illegal operator found evaluating expression.
+!! Received wrong number of parameters.
+? SLB140
+
+@ A call holds 16 arguments
+int f(int a,int b,int c,int d,int e,int g,int h,int i,int j,int k,int l,int m,int n,int o,int p,int q) { return q; }
+emit(f(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16));
+> 16
+
+@ A call with 17 arguments is an error
+unknown(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17);
+>
+! Received wrong number of parameters.
+? SLB142
+
+@ A brace in a string ends the body of a procedure
+int f() { emit("}"); return 1; }
+emit(3);
+>
+! Missing '"' quote.
+? SLB145

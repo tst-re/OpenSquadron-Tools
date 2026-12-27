@@ -325,8 +325,29 @@ public class ClamiSymbolIndexTests
             "f();");
 
         Assert.Equal(["Static Procedure: 3 Declaration, 5 Call", "None Unknown: 7 Call"], Show(index, "f"));
-        Assert.Equal(["View Procedure: 4 Declaration, 5 Call"], Show(index, "h"));
+        Assert.Equal(["Static Procedure: 4 Declaration, 5 Call"], Show(index, "h"));
         Assert.Equal(["Local Variable: 2 Declaration", "None Unknown: 4 Read"], Show(index, "a"));
+    }
+
+    [Fact]
+    public void A_procedure_inside_a_procedure_belongs_one_level_further_out()
+    {
+        ClamiSymbolIndex index = Index(
+            "long g() {",
+            "long h() {",
+            "long f() { return 1; }",
+            "return f();",
+            "}",
+            "return h() + f();",
+            "}",
+            "long f() { return 2; }",
+            "h();",
+            "f();");
+
+        Assert.Equal(["Static Procedure: 2 Declaration, 6 Call, 9 Call"], Show(index, "h"));
+        Assert.Equal(
+            ["Static Procedure: 3 Declaration, 4 Call, 6 Call", "View Procedure: 8 Declaration, 10 Call"],
+            Show(index, "f"));
     }
 
     [Fact]
