@@ -1,11 +1,12 @@
 using System.CommandLine;
 using OpenSquadron.Core.Formats.Bundle;
+using OpenSquadron.Core.Formats.Clami.Symbols;
 using OpenSquadron.Core.Formats.Slb;
 
 namespace OpenSquadron.Cli;
 
 /// <summary>
-/// <c>osq slb</c>: check the menu views (SLB files) and their scripts.
+/// <c>osq slb</c>: check the menu views (SLB files) and their scripts, and find where the scripts use a name.
 /// </summary>
 internal static class SlbCommand
 {
@@ -34,7 +35,34 @@ internal static class SlbCommand
         };
         check.SetAction(result => Check(result.GetRequiredValue(sources), result.GetValue(root), output));
 
-        return new Command("slb", "Check the menu views (SLB files) and their CLAMI scripts.") { check };
+        var name = new Argument<string>("name")
+        {
+            Description = "The name of a function, constant, procedure, variable, object or view file.",
+        };
+        var view = new Option<string[]>("--view")
+        {
+            Description = "A view to start from instead of the three that the game opens itself, by the path the " +
+                @"game uses, for example rogue\config\audio.slb; can be repeated.",
+        };
+        var usages = new Command("usages", "List every place where the scripts of the game's views use a name.")
+        {
+            name,
+            sources,
+            root,
+            view,
+        };
+        usages.SetAction(result => Usages(
+            result.GetRequiredValue(name),
+            result.GetRequiredValue(sources),
+            result.GetValue(root),
+            result.GetValue(view) is { Length: > 0 } views ? views : SlbViewSet.StartViews,
+            output));
+
+        return new Command("slb", "Check the menu views (SLB files) and their CLAMI scripts, and find usages in them.")
+        {
+            check,
+            usages,
+        };
     }
 
     private static int Check(string[] paths, string? root, TextWriter output)
@@ -79,6 +107,103 @@ internal static class SlbCommand
 
         return Program.ExitSuccess;
     }
+
+    private static int Usages(
+        string name, string[] paths, string? root, IReadOnlyList<string> start, TextWriter output)
+    {
+        SlbViewSet set = SlbViewSet.Load(SlbSource.Open(paths, root, output), start);
+        if (set.Views.Count == 0)
+        {
+            throw new FileNotFoundException(
+                $"The sources hold none of the views to start from: {string.Join(", ", start)} (see --view, --root).");
+        }
+
+        List<ClamiSymbol> symbols = [.. ClamiSymbolIndex.Build(set).Find(name)];
+        foreach (ClamiSymbol symbol in symbols)
+        {
+            List<string> views = [.. set.Views.Select(v => v.Name)
+                .Where(v => symbol.Usages.Any(u => u.Views.Contains(v)))];
+            output.WriteLine(
+                $"{Describe(symbol)} {symbol.Name}: {Count(symbol.Usages.Count, "usage")} in {ListViews(views, set)}");
+            foreach (ClamiUsage usage in symbol.Usages)
+            {
+                string file = usage.Location.Path[(usage.Location.Path.LastIndexOfAny(['/', '\\']) + 1)..];
+                bool isInViewFile = usage.Views.Count == 1 &&
+                    file.Equals(usage.Views[0], StringComparison.OrdinalIgnoreCase);
+                string only = usage.Views.Count < views.Count && !isInViewFile
+                    ? $" [{string.Join(", ", usage.Views)}]"
+                    : "";
+                output.WriteLine($"{usage.Location}: {Describe(usage.Kind)}: {usage.Text}{only}");
+            }
+
+            output.WriteLine();
+        }
+
+        WriteGaps(set, output);
+        if (symbols.Count == 0)
+        {
+            throw new InvalidDataException($"No script of the {Count(set.Views.Count, "view")} uses '{name}'.");
+        }
+
+        output.WriteLine($"Found {Count(symbols.Count, "symbol")} with " +
+            $"{Count(symbols.Sum(s => s.Usages.Count), "usage")} in {Count(set.Views.Count, "view")}.");
+        return Program.ExitSuccess;
+    }
+
+    /// <summary>
+    /// Says what the list of usages cannot contain: views that do not exist or are not known, and scripts with errors.
+    /// </summary>
+    private static void WriteGaps(SlbViewSet set, TextWriter output)
+    {
+        foreach (SlbReference reference in set.Missing)
+        {
+            output.WriteLine($"{reference.Location}: note: The view '{reference.Path}' does not exist.");
+        }
+
+        foreach (SlbLocation location in set.Unresolved)
+        {
+            output.WriteLine($"{location}: note: The view this call opens is known only when the script runs.");
+        }
+
+        foreach (SlbCheckResult result in set.Views.SelectMany(v => v.WithLayers).Select(v => v.Result)
+            .Distinct().Where(r => r.ErrorCount > 0))
+        {
+            output.WriteLine($"{result.File.DisplayPath}: note: The view has {Count(result.ErrorCount, "error")}, " +
+                "so usages may be missing (see osq slb check).");
+        }
+    }
+
+    private static string ListViews(List<string> views, SlbViewSet set) =>
+        views.Count == set.Views.Count && views.Count > 1 ? $"all {views.Count} views" : string.Join(", ", views);
+
+    private static string Describe(ClamiSymbol symbol) => (symbol.Kind, symbol.Scope) switch
+    {
+        (ClamiSymbolKind.Function, _) => "builtin function",
+        (ClamiSymbolKind.Constant, _) => "builtin constant",
+        (ClamiSymbolKind.Procedure, ClamiScope.Static) => "static procedure",
+        (ClamiSymbolKind.Procedure, ClamiScope.Public) => "public procedure",
+        (ClamiSymbolKind.Procedure, _) => "procedure",
+        (ClamiSymbolKind.Variable, ClamiScope.Local) => "local variable",
+        (ClamiSymbolKind.Variable, ClamiScope.Static) => "static variable",
+        (ClamiSymbolKind.Variable, ClamiScope.Public) => "public variable",
+        (ClamiSymbolKind.Variable, _) => "variable of the view",
+        (ClamiSymbolKind.Parameter, _) => "parameter",
+        (ClamiSymbolKind.ViewObject, _) => "object",
+        (ClamiSymbolKind.View, _) => "view",
+        _ => "unknown name",
+    };
+
+    private static string Describe(ClamiUsageKind kind) => kind switch
+    {
+        ClamiUsageKind.Declaration => "declaration",
+        ClamiUsageKind.Call => "call",
+        ClamiUsageKind.Read => "read",
+        ClamiUsageKind.Write => "write",
+        ClamiUsageKind.ReadWrite => "read and write",
+        ClamiUsageKind.Address => "address",
+        ClamiUsageKind.Text => "name in a string",
+        _ => "reference",
+    };
 
     private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
 }

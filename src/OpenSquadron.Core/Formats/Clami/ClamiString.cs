@@ -1,3 +1,6 @@
+using OpenSquadron.Core.Formats.Clami.Syntax;
+using OpenSquadron.Core.Text;
+
 namespace OpenSquadron.Core.Formats.Clami;
 
 /// <summary>
@@ -6,6 +9,24 @@ namespace OpenSquadron.Core.Formats.Clami;
 /// <seealso href="https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/slb.md#string-literals"/>
 public static class ClamiString
 {
+    /// <summary>
+    /// Gets the text of an expression that is one string literal.
+    /// </summary>
+    /// <param name="expression">The expression.</param>
+    /// <returns>The text with its escapes decoded; null for any other expression.</returns>
+    public static string? ValueOf(ClamiExpression? expression)
+    {
+        while (expression is ClamiParenthesized parenthesized)
+        {
+            expression = parenthesized.Inner;
+        }
+
+        return expression is ClamiLiteral { Kind: ClamiTokenKind.StringLiteral, Text.Length: >= 2 } literal &&
+            Windows1252.TryEncode(literal.Text[1..^1], out byte[]? bytes, out _)
+                ? Windows1252.Decode(Decode(bytes))
+                : null;
+    }
+
     /// <summary>
     /// Decodes the bytes between the quotes of a string literal.
     /// </summary>
