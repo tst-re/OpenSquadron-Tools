@@ -1,4 +1,5 @@
 using OpenSquadron.Core.Formats.Bundle;
+using OpenSquadron.Core.Formats.Clami.Syntax;
 
 namespace OpenSquadron.Core.Formats.Slb;
 
@@ -15,6 +16,11 @@ public sealed record SlbCheckResult(
     IReadOnlyList<SlbDiagnostic> Diagnostics,
     IReadOnlyList<SlbKeyedString> KeyedStrings)
 {
+    /// <summary>
+    /// Gets the syntax tree of a script file; null for an SLB file, whose script blocks have their own.
+    /// </summary>
+    public ClamiSyntaxTree? Script { get; init; }
+
     /// <summary>
     /// Gets the number of errors.
     /// </summary>

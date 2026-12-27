@@ -4,7 +4,7 @@
 so modders find a broken view before the game reads it wrongly.
 
 Project: `src/OpenSquadron.Cli/` (command), `src/OpenSquadron.Core/Formats/Slb/` (reader and checks),
-`src/OpenSquadron.Core/Formats/Clami/` (preprocessor and lexer), `src/OpenSquadron.Core/Formats/Bundle/`
+`src/OpenSquadron.Core/Formats/Clami/` (preprocessor, lexer and parser), `src/OpenSquadron.Core/Formats/Bundle/`
 (`BundleFileSet`, the files the game opens by path).
 
 ## Usage
@@ -104,11 +104,40 @@ the file stops after the error.
 | `SLB126` | warning | The `//$$INCLUDE:` marker of preprocessed code in a script: the game inserts the file a second time. |
 | `SLB127` | warning | A `#define` or `#include` inside a comment or string: the preprocessor carries it out all the same. |
 | `SLB130` | warning | The key of a `/KEY/fallback` text is longer than the 98 characters the lookup uses. |
+| `SLB140` | error | Code that is no statement, declaration or expression of the language, or the declaration of a name that starts with a digit, which the game creates but can never read. The check goes on at the next statement. |
+| `SLB141` | error | `break`, `continue`, `goto`, `unsigned` or `signed`: the game has no implementation of them. |
+| `SLB142` | error | A call with more than 16 arguments, an expression with more than 14 operands or operators that wait at a time, or code nested more than 200 levels deep. |
+| `SLB143` | error | An assignment to, a `++` or `--` after, or an `&` before something that is not a variable or an element of an array. |
+| `SLB144` | error | A `:` for which the game finds no `?`, for example with a conditional expression between `?` and `:`. |
+| `SLB145` | error | A brace, `//` or `/*` in a string or character literal of a procedure: the game does not know strings when it looks for the end of the procedure. |
+| `SLB146` | error | A comma in the third part of a `for` statement. |
+| `SLB150` | warning | An expression to which the game gives another result than C, see below. |
+| `SLB151` | warning | A `++` or `--` before a variable, with another variable behind it: the game changes that one too. |
+| `SLB152` | warning | A variable changed on the right side of `&&` or `\|\|`, or in a side of `? :`: the game always evaluates them. |
+| `SLB153` | warning | A comma that ends the statement after an `if` or a loop, or a `return`: what follows does not depend on it. |
+| `SLB154` | warning | The last statement has no `;`: the game carries out its calls, not an assignment, and logs an error. |
+| `SLB155` | warning | An `if` without `else` inside another statement, without braces, at the end of the script: the game ends the script there. |
 
 The scripts are checked after preprocessing, as the game compiles them: `#define` lines are rewritten and
-`#include` files inserted, and the result is split into tokens by the lexical rules of the format document, with the
-brackets matched. Each problem is reported once, also when many scripts include the same file. The original views
-and scripts of the game pass without a problem.
+`#include` files inserted. The result is split into tokens by the lexical rules of the format document, the brackets are
+matched, and the statements are parsed by the grammar of the
+[CLAMI document](https://github.com/tst-re/OpenSquadron/blob/main/docs/architecture/insane/clami.md). Statements are not
+checked in a script whose brackets do not match or whose block is cut off. Each problem is reported once, also when many
+scripts include the same file. The original views and scripts of the game pass without an error and with one warning: an
+object script of the video settings has no `;` at its end (`SLB154`, in `VIDEO.SLB` and `VIDEO_P.SLB`).
+
+The game evaluates some expressions differently from C, without a message. `SLB150` finds them by following the
+game's stacks of operands and operators through the expression:
+
+| Written | Result in the game | Write |
+|---------|--------------------|-------|
+| `(a == 1 && b == 2)` | `b == 2` | `((a == 1) && (b == 2))` |
+| `n = (a ? 2 : 3)` | `n` is not set | `n = a ? 2 : 3` |
+| `-a - b` | `-b` | `0 - a - b` |
+| `!!a` | `!a` | `!(!a)` |
+
+The conditions of `if` and loops and the arguments of calls are not affected by the first rule: `if (a == 1 && b == 2)`
+works.
 
 ## Engine code or C#
 
@@ -117,15 +146,21 @@ and scripts of the game pass without a problem.
 | SLB reader and checks | C# (`OpenSquadron.Core.Formats.Slb.SlbChecker`) | The engine reads a view straight into live objects and script threads; it has no check a tool could call, and `scoundrel_api` exports none. |
 | Preprocessor | C# (`OpenSquadron.Core.Formats.Clami.ClamiPreprocessor`) | Follows `script_FinalizeCode_50F5D2`, with the source of every byte kept for the messages. Two rules are its own: an include cycle and an existing `//$$INCLUDE:` marker are reported and not inserted. |
 | Lexer | C# (`OpenSquadron.Core.Formats.Clami.ClamiLexer`), written by hand | The engine reads tokens in its compiler, by context; the lexer applies the rules of the format document everywhere. |
+| Parser | C# (`OpenSquadron.Core.Formats.Clami.ClamiParser`) | The engine's compiler builds no syntax tree. The tree, with the role and place of every token, is `SlbScriptBlock.Syntax` and `SlbCheckResult.Script`. |
+| Evaluation of expressions | C# (`OpenSquadron.Core.Formats.Clami.ClamiExpressionModel`) | Repeats the bookkeeping of `script_ReduceStack_518E5D` without values, to say where the engine differs from C before a script runs. |
 
 The tests cover every check on synthetic views and scripts, with the inputs of the engine's own tests of the SLB
 reader and the script loader where they apply. As a data-level test, every view and script of the player's bundles
-passes without a problem.
+passes without an error, and every token has a role in a statement.
 
 ## Limitations
 
-- The statements of the scripts are not checked: declarations, expressions, the names of variables, procedures
-  and builtin functions; the format document does not describe the grammar of CLAMI statements.
+- Names are not looked up: an undeclared variable, an unknown function and a wrong number of arguments are not found. For
+  the same reason `SLB151` is reported also when the later name is a constant, which the game does not change.
+- The game keeps a stack of 50 states for nested statements, expressions and calls, which some 25 nested `if` blocks
+  fill. The check does not count these states; it reports only code nested more than 200 levels deep (`SLB142`).
+- Not reported: `+=` and the like through a pointer variable, for which the game reads the wrong old value, and an array
+  with more initial values than elements.
 - No check through the engine's own reader: `scoundrel_api` exports no view loader or script compiler, so the C#
   checks are not compared with the engine's on the same files.
 - Images, animations, text databases, the map view of a navigation map and the views a script opens with

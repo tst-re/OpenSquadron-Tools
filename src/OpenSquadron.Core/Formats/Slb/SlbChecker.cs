@@ -1,14 +1,15 @@
 using OpenSquadron.Core.Formats.Bundle;
 using OpenSquadron.Core.Formats.Clami;
+using OpenSquadron.Core.Formats.Clami.Syntax;
 
 namespace OpenSquadron.Core.Formats.Slb;
 
 /// <summary>
 /// Checks SLB files and CLAMI script files against the rules of the format document: the lines of the container,
-/// the view references, and in every script the preprocessor directives, the tokens and the brackets.
+/// the view references, and in every script the preprocessor directives, the tokens, the brackets and the statements.
 /// </summary>
 /// <remarks>
-/// The statements of the scripts (declarations, expressions, names of variables and builtins) are not checked.
+/// The names in the scripts (variables, procedures, builtin functions) are not looked up.
 /// </remarks>
 /// <seealso href="https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/slb.md"/>
 public sealed class SlbChecker
@@ -55,8 +56,8 @@ public sealed class SlbChecker
             int index = text.AddFile(new ClamiSourceFile(file.DisplayPath, file.Name, -1, null));
             text.Code.AddRange(bytes);
             text.Origins.AddRange(ClamiText.OriginsOf(bytes, index));
-            ClamiScript.Check(text, files, diagnostics, keyedStrings);
-            return new SlbCheckResult(file, null, Distinct(diagnostics), keyedStrings);
+            ClamiSyntaxTree script = ClamiScript.Check(text, files, diagnostics, keyedStrings);
+            return new SlbCheckResult(file, null, Distinct(diagnostics), keyedStrings) { Script = script };
         }
 
         SlbFile view = SlbParser.Parse(file, files, checkScripts: true, diagnostics);
