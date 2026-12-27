@@ -18,6 +18,11 @@
     <AssemblyMetadata Include="OpenSquadronRoot" Value="$(OpenSquadronRoot)" />
   </ItemGroup>
 
+  <!-- The example scripts of the engine's test_clami, see ClamiExamplesTests. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Formats\Clami\examples.txt" LogicalName="clami-examples.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenSquadron.Core\OpenSquadron.Core.csproj" />
   </ItemGroup>

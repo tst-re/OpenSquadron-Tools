@@ -240,8 +240,10 @@ meaning.
 - Usages follow the text, not the run of a script: a local variable counts from its declaration on, also when a loop
   comes back to a place before it, and a `public` variable is known in all views, also those opened before the one
   that declares it. An object that a script names by a computed string is not found; `--origins` shows such
-  strings as `composed text`. A procedure defined
-  inside another one counts as a procedure of the view.
+  strings as `composed text`.
+- A procedure defined inside another one is a `static procedure` of the script, as in the game. The game creates it when
+  the outer one is called for the first time, and until then a call can reach a procedure of the view with the same
+  name; for calls in that script the list always names the inner one.
 - `--origins` counts all definitions of a procedure, where the game uses the last one. It does not follow the cases in
   which the game changes another variable than the script says: a `++` that spreads (`SLB151`), and the initial value of
   a `public` variable with the name of a variable of the view.

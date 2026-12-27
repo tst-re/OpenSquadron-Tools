@@ -12,7 +12,10 @@ public enum ClamiScope
     /// <summary>One run of a script or one call of a procedure.</summary>
     Local,
 
-    /// <summary>A script, or a procedure and all its calls (<c>static</c>).</summary>
+    /// <summary>
+    /// A script, or a procedure and all its calls (<c>static</c>). Also a procedure that is defined inside another one:
+    /// it belongs to the script or procedure around the outer one.
+    /// </summary>
     Static,
 
     /// <summary>All scripts of a view and its layers.</summary>

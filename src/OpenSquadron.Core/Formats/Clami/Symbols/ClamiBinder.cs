@@ -94,7 +94,7 @@ internal sealed class ClamiBinder
         List<ClamiSyntaxTree> scripts = [.. view.WithLayers.SelectMany(v => v.Scripts)];
         foreach (ClamiSyntaxTree script in scripts)
         {
-            Collect(script.Statements, ClamiModifier.None, ClamiScope.View, viewNames, false, true);
+            Collect(script.Statements, ClamiModifier.None, ClamiScope.View, viewNames, false, false);
         }
 
         drafts.AddRange(viewNames.Variables.Values);
@@ -183,6 +183,26 @@ internal sealed class ClamiBinder
     }
 
     /// <summary>
+    /// Adds the procedures without a modifier that the procedures among the statements define: the game gives them to
+    /// the script or procedure around the outer one.
+    /// </summary>
+    private static void CollectInner(IEnumerable<ClamiNode> nodes, ClamiNameTable names)
+    {
+        foreach (ClamiNode node in nodes)
+        {
+            if (node is ClamiProcedure procedure)
+            {
+                Collect(
+                    procedure.Body.Statements, ClamiModifier.None, ClamiScope.Static, names, false, false, false);
+            }
+            else
+            {
+                CollectInner(ClamiNodes.ChildrenOf(node), names);
+            }
+        }
+    }
+
+    /// <summary>
     /// Walks a script or the body of a procedure.
     /// </summary>
     private void BindBody(IReadOnlyList<ClamiStatement> statements, IReadOnlyList<ClamiParameter> parameters)
@@ -192,6 +212,7 @@ internal sealed class ClamiBinder
         bool isProcedure = staticNames.Count > 0;
         var ownStatic = new ClamiNameTable();
         Collect(statements, ClamiModifier.Static, ClamiScope.Static, ownStatic, true, false);
+        CollectInner(statements, ownStatic);
         staticNames = [ownStatic, .. outerStatic];
         locals = new ClamiNameTable();
         declared = new HashSet<string>(StringComparer.Ordinal);
@@ -318,7 +339,9 @@ internal sealed class ClamiBinder
 
         if (declaration.Procedure is ClamiProcedure procedure)
         {
-            ClamiNameTable owner = declaration.Modifier == ClamiModifier.None ? viewNames : names;
+            ClamiNameTable owner = declaration.Modifier != ClamiModifier.None ? names
+                : staticNames.Count > 1 ? staticNames[1]
+                : viewNames;
             AddToken(owner.Procedures[procedure.Name], ClamiUsageKind.Declaration, procedure.NameSpan);
             BindBody(procedure.Body.Statements, procedure.Parameters);
         }
