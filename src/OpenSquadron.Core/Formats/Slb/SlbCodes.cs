@@ -113,4 +113,45 @@ public static class SlbCodes
     /// <summary>Warning: the key of a <c>/KEY/fallback</c> string is longer than the 98 characters the lookup uses.
     /// </summary>
     public const string KeyTooLong = "SLB130";
+
+    /// <summary>Error: code that is no statement of the script language.</summary>
+    public const string SyntaxError = "SLB140";
+
+    /// <summary>Error: a keyword that the engine knows but has no implementation for, such as <c>break</c>.</summary>
+    public const string KeywordNotImplemented = "SLB141";
+
+    /// <summary>Error: more arguments, operands or nested statements and expressions than the engine or this checker
+    /// takes.</summary>
+    public const string LimitExceeded = "SLB142";
+
+    /// <summary>Error: an assignment to, a <c>++</c> or <c>--</c> after, or an <c>&amp;</c> before something that is not
+    /// a variable or an element.</summary>
+    public const string VariableExpected = "SLB143";
+
+    /// <summary>Error: the engine finds no <c>?</c> for a <c>:</c>.</summary>
+    public const string MalformedConditional = "SLB144";
+
+    /// <summary>Error: a string or character literal moves the end of a procedure for the engine.</summary>
+    public const string ProcedureEndMoved = "SLB145";
+
+    /// <summary>Error: more than one expression in the third part of a <c>for</c> statement.</summary>
+    public const string ForStepList = "SLB146";
+
+    /// <summary>Warning: the engine gives an expression another result than C.</summary>
+    public const string DiffersFromC = "SLB150";
+
+    /// <summary>Warning: a <c>++</c> or <c>--</c> before a variable also changes a later variable.</summary>
+    public const string IncrementSpreads = "SLB151";
+
+    /// <summary>Warning: a change of a variable in a part of an expression that C would not always evaluate.</summary>
+    public const string AlwaysEvaluated = "SLB152";
+
+    /// <summary>Warning: a comma ends the statement that depends on an <c>if</c> or a loop.</summary>
+    public const string CommaEndsStatement = "SLB153";
+
+    /// <summary>Warning: the last statement has no <c>;</c>.</summary>
+    public const string LastSemicolonMissing = "SLB154";
+
+    /// <summary>Warning: an <c>if</c> without <c>else</c> inside another statement ends the code.</summary>
+    public const string OpenIfAtEnd = "SLB155";
 }

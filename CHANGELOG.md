@@ -10,6 +10,10 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
 
 ### Added
 
+- `osq slb check` parses the scripts: it reports code that is no valid statement, keywords the game does not implement
+  (`break`, `continue`, `goto`), and warns about expressions the game evaluates differently from C, such as
+  `(a == 1 && b == 2)`. Codes `SLB140` to `SLB155`. The syntax tree of each script, with the role and place of every
+  token, is part of the result in `OpenSquadron.Core`.
 - `osq audio list` and `osq audio export`: the samples, sound effects, songs and speech recordings of the game, from the
   game folder or an unpacked archive, as WAV files. Effects are rendered as the game plays them; those that do not end
   are stopped after 10 seconds (`--seconds`). Songs are rendered as one pass with the decay of the last notes. Effects,

@@ -1,3 +1,5 @@
+using OpenSquadron.Core.Formats.Clami.Syntax;
+
 namespace OpenSquadron.Core.Formats.Slb;
 
 /// <summary>
@@ -11,4 +13,11 @@ namespace OpenSquadron.Core.Formats.Slb;
 /// <param name="Location">The first line of the block.</param>
 /// <seealso href="https://github.com/tst-re/OpenSquadron/blob/main/docs/formats/slb.md#script-blocks"/>
 public sealed record SlbScriptBlock(
-    SlbScriptKind Kind, string Name, byte[] Code, string? XCodePath, SlbLocation Location);
+    SlbScriptKind Kind, string Name, byte[] Code, string? XCodePath, SlbLocation Location)
+{
+    /// <summary>
+    /// Gets the syntax tree of the script with its included files; null for a block without code and when the
+    /// scripts are not checked.
+    /// </summary>
+    public ClamiSyntaxTree? Syntax { get; init; }
+}

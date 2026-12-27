@@ -1,5 +1,6 @@
 using OpenSquadron.Core.Formats.Bundle;
 using OpenSquadron.Core.Formats.Clami;
+using OpenSquadron.Core.Formats.Clami.Syntax;
 using OpenSquadron.Core.Text;
 
 namespace OpenSquadron.Core.Formats.Slb;
@@ -382,6 +383,7 @@ internal sealed class SlbParser
         SlbScriptKind kind;
         string name;
         string? xcodePath = null;
+        int before = diagnostics.Count;
         switch (word)
         {
             case "XCODE":
@@ -408,6 +410,7 @@ internal sealed class SlbParser
                 return null;
         }
 
+        bool isComplete = diagnostics.Skip(before).All(d => d.Severity != SlbSeverity.Error);
         if (name.Length > ScriptNameLength)
         {
             Report(SlbSeverity.Error, SlbCodes.ValueTooLong, location,
@@ -415,12 +418,10 @@ internal sealed class SlbParser
         }
 
         byte[] code = [.. text.Code];
-        if (checkScripts && code.Length > 0)
-        {
-            ClamiScript.Check(text, files, diagnostics, keyed);
-        }
-
-        return new SlbScriptBlock(kind, name, code, xcodePath, location);
+        ClamiSyntaxTree? syntax = checkScripts && code.Length > 0
+            ? ClamiScript.Check(text, files, diagnostics, keyed, isComplete)
+            : null;
+        return new SlbScriptBlock(kind, name, code, xcodePath, location) { Syntax = syntax };
     }
 
     private void ReadXCode(SlbLine first, string path, ClamiText text)

@@ -1,12 +1,13 @@
 using OpenSquadron.Core.Formats.Bundle;
+using OpenSquadron.Core.Formats.Clami.Syntax;
 using OpenSquadron.Core.Formats.Slb;
 using OpenSquadron.Core.Text;
 
 namespace OpenSquadron.Core.Formats.Clami;
 
 /// <summary>
-/// Checks the code of one script: preprocessing, tokens and brackets, and collects its <c>/KEY/fallback</c> string
-/// literals.
+/// Checks the code of one script: preprocessing, tokens, brackets and statements, and collects its
+/// <c>/KEY/fallback</c> string literals.
 /// </summary>
 internal static class ClamiScript
 {
@@ -22,8 +23,16 @@ internal static class ClamiScript
     /// <param name="files">The files <c>#include</c> paths are looked up in, or null.</param>
     /// <param name="diagnostics">Receives the problems found.</param>
     /// <param name="keyed">Receives the <c>/KEY/fallback</c> string literals.</param>
-    public static void Check(
-        ClamiText text, BundleFileSet? files, List<SlbDiagnostic> diagnostics, List<SlbKeyedString> keyed)
+    /// <param name="isComplete">Whether the whole code was read; the statements of code that is cut are not checked.
+    /// </param>
+    /// <returns>The syntax tree of the script. Problems of its statements are reported only when its brackets match.
+    /// </returns>
+    public static ClamiSyntaxTree Check(
+        ClamiText text,
+        BundleFileSet? files,
+        List<SlbDiagnostic> diagnostics,
+        List<SlbKeyedString> keyed,
+        bool isComplete = true)
     {
         ClamiPreprocessor.Run(text, files, diagnostics);
         byte[] code = [.. text.Code];
@@ -34,7 +43,17 @@ internal static class ClamiScript
             diagnostics.Add(text.Diagnostic(issue.Severity, issue.Code, issue.Offset, issue.Message));
         }
 
-        CheckBrackets(text, code, tokens, diagnostics);
+        bool matched = CheckBrackets(text, code, tokens, diagnostics);
+        var syntaxIssues = new List<ClamiIssue>();
+        ClamiSyntaxTree tree = ClamiParser.Parse(text, code, tokens, issues, syntaxIssues);
+        if (matched && isComplete)
+        {
+            foreach (ClamiIssue issue in syntaxIssues)
+            {
+                diagnostics.Add(text.Diagnostic(issue.Severity, issue.Code, issue.Offset, issue.Message));
+            }
+        }
+
         foreach (ClamiToken token in tokens.Where(t => t.Kind == ClamiTokenKind.StringLiteral && t.Length >= 2))
         {
             byte[] value = ClamiString.Decode(code.AsSpan(token.Start + 1, token.Length - 2));
@@ -51,13 +70,16 @@ internal static class ClamiScript
                 }
             }
         }
+
+        return tree;
     }
 
     /// <summary>
     /// Reports the first bracket that does not match: a closing one without its opening one, or an opening one that
     /// is never closed.
     /// </summary>
-    private static void CheckBrackets(
+    /// <returns>Whether all brackets match.</returns>
+    private static bool CheckBrackets(
         ClamiText text, byte[] code, List<ClamiToken> tokens, List<SlbDiagnostic> diagnostics)
     {
         var open = new Stack<int>();
@@ -89,7 +111,7 @@ internal static class ClamiScript
                     SlbCodes.UnexpectedBracket,
                     token.Start,
                     $"The '{(char)b}' has no '{(char)wanted}' before it."));
-                return;
+                return false;
             }
 
             if (code[open.Peek()] != wanted)
@@ -100,7 +122,7 @@ internal static class ClamiScript
                     token.Start,
                     $"The '{(char)b}' does not close the '{(char)code[open.Peek()]}' at " +
                     $"{text.Location(open.Peek())}."));
-                return;
+                return false;
             }
 
             open.Pop();
@@ -113,6 +135,9 @@ internal static class ClamiScript
                 SlbCodes.UnclosedBracket,
                 open.Peek(),
                 $"The '{(char)code[open.Peek()]}' is never closed."));
+            return false;
         }
+
+        return true;
     }
 }
